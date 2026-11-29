@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::config::Config;
-use crate::discover::fetch_provider_models;
+use crate::discover::{CatalogueEntry, fetch_provider_catalogue, fetch_provider_models};
 
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(45);
 const DEFAULT_LISTEN: &str = "127.0.0.1:8080";
@@ -110,6 +110,108 @@ pub fn first_listed(listed: &BTreeSet<String>, preferred: &[&str]) -> Option<Str
         .iter()
         .find(|m| listed.contains(**m))
         .map(|m| (*m).to_string())
+}
+
+/// The most models tried for one slot when none of the preferred ones is listed: it bounds the time and the burst against a
+/// free tier.
+const MAX_TRIES: usize = 4;
+
+/// Ids that name something other than a chat model, matched on whole words of the id (or a longer word starting with
+/// one of the longer markers, as in `embedding`).
+const NON_CHAT_MARKERS: [&str; 15] = [
+    "embed",
+    "guard",
+    "safety",
+    "rerank",
+    "whisper",
+    "tts",
+    "image",
+    "vl",
+    "ocr",
+    "moderation",
+    "reward",
+    "audio",
+    "video",
+    "clip",
+    "parse",
+];
+
+/// Families that break ties between otherwise equal candidates; the order is only a convenience.
+const FAMILIES: [&str; 9] = [
+    "gpt-oss", "nemotron", "gemma", "llama", "qwen", "glm", "kimi", "deepseek", "mistral",
+];
+
+/// An id safe to print, to put in a URL path and to write: letters, digits and `. _ : / -`, at most 128 characters.
+#[must_use]
+pub fn plausible_model_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && !id.starts_with(['-', '.', '/'])
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '-'))
+}
+
+fn words(id: &str) -> impl Iterator<Item = String> + '_ {
+    id.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_ascii_lowercase)
+}
+
+fn looks_like_chat_model(id: &str) -> bool {
+    !words(id).any(|w| {
+        NON_CHAT_MARKERS
+            .iter()
+            .any(|m| w == *m || (m.len() >= 4 && w.starts_with(m)))
+    })
+}
+
+/// The size a model's id states, in billions of parameters (`26b`; a word such as `a4b` or `1.5b` is not read).
+fn stated_size(id: &str) -> Option<u64> {
+    words(id).find_map(|w| w.strip_suffix('b').and_then(|n| n.parse::<u64>().ok()))
+}
+
+fn family_rank(id: &str) -> usize {
+    let lower = id.to_ascii_lowercase();
+    FAMILIES
+        .iter()
+        .position(|f| lower.contains(f))
+        .unwrap_or(FAMILIES.len())
+}
+
+/// Candidates for a slot from the provider's live list, best first, never more than a plausible id. Chat models only; for
+/// `OpenRouter` only `:free` ids; larger stated context first, then the size in the id (smaller first for `fast`, larger for
+/// `deep`, none stated last), then family, then id, so the order is the same on every run. This only decides what is tried
+/// first: each candidate must still answer a real request before it is written.
+#[must_use]
+pub fn rank_candidates(catalogue: &[CatalogueEntry], provider: &str, deep: bool) -> Vec<String> {
+    let mut entries: Vec<&CatalogueEntry> = catalogue
+        .iter()
+        .filter(|e| plausible_model_id(&e.id) && looks_like_chat_model(&e.id))
+        .filter(|e| provider != "openrouter" || e.id.ends_with(":free"))
+        .collect();
+    entries.sort_by(|a, b| {
+        let size = |e: &CatalogueEntry| stated_size(&e.id);
+        let by_size = match (size(a), size(b)) {
+            (Some(x), Some(y)) if deep => y.cmp(&x),
+            (Some(x), Some(y)) => x.cmp(&y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        };
+        b.context_length
+            .unwrap_or(0)
+            .cmp(&a.context_length.unwrap_or(0))
+            .then(by_size)
+            .then(family_rank(&a.id).cmp(&family_rank(&b.id)))
+            .then(a.id.cmp(&b.id))
+    });
+    let mut seen = BTreeSet::new();
+    entries
+        .into_iter()
+        .filter(|e| seen.insert(e.id.as_str()))
+        .map(|e| e.id.clone())
+        .collect()
 }
 
 /// Whether a `listen` address stays on this machine.
@@ -348,6 +450,90 @@ struct Checked {
     live: bool,
 }
 
+/// A model the provider listed as preferred: kept when it answers, left out with the reason when it does not.
+async fn confirm_listed(
+    provider: &str,
+    base_url: &str,
+    key: &str,
+    label: &str,
+    model: String,
+    out: &mut dyn Write,
+) -> Option<String> {
+    match confirm_model(base_url, key, &model).await {
+        Ok(()) => {
+            let _ = writeln!(out, "  {provider}: {label} = {model} (answered)");
+            Some(model)
+        }
+        Err(why) => {
+            let _ = writeln!(out, "  {provider}: {label} {model} left out, {why}");
+            None
+        }
+    }
+}
+
+/// What the live-list choice remembers and reports to: models that already failed (they are not asked again for the other
+/// slot) and where the lines go.
+struct Tried<'a> {
+    failed: &'a mut BTreeSet<String>,
+    out: &'a mut dyn Write,
+}
+
+/// None of the preferred models is listed: try the ranked ones from the live list, in order, at most [`MAX_TRIES`], and keep the
+/// first that answers. Each attempt is printed with why it failed; the key is never part of a line.
+async fn choose_from_list(
+    provider: &str,
+    base_url: &str,
+    key: &str,
+    label: &str,
+    ranked: Vec<String>,
+    tried: &mut Tried<'_>,
+) -> Option<String> {
+    let mut attempts = 0;
+    for model in ranked {
+        if tried.failed.contains(&model) {
+            continue;
+        }
+        if attempts == MAX_TRIES {
+            break;
+        }
+        attempts += 1;
+        match confirm_model(base_url, key, &model).await {
+            Ok(()) => {
+                let _ = writeln!(
+                    tried.out,
+                    "  {provider}: {label} = {model} (answered; chosen from the live list because the preferred models are not listed)"
+                );
+                return Some(model);
+            }
+            Err(why) => {
+                let _ = writeln!(
+                    tried.out,
+                    "  {provider}: {label} {model} tried from the live list, {why}"
+                );
+                tried.failed.insert(model);
+            }
+        }
+    }
+    None
+}
+
+/// Why a provider ended with no usable model, and what the list holds.
+fn explain_nothing_usable(provider: &str, listed: &BTreeSet<String>, out: &mut dyn Write) {
+    if provider == "openrouter" && !listed.iter().any(|m| m.ends_with(":free")) {
+        let _ = writeln!(
+            out,
+            "  openrouter: your account lists no free models. OpenRouter hides them until free endpoints are allowed at \
+             https://openrouter.ai/settings/privacy"
+        );
+    }
+    let sample: Vec<&str> = listed.iter().map(String::as_str).take(12).collect();
+    let _ = writeln!(
+        out,
+        "  {provider}: none of the usual models is available and none from its list answered; it lists, for example: {}",
+        sample.join(", ")
+    );
+}
+
 async fn check_provider(
     mut pick: Pick,
     prefs: Option<Prefs>,
@@ -366,53 +552,47 @@ async fn check_provider(
         }
         return Some(Checked { pick, live: false });
     };
-    let listed = match fetch_provider_models(&pick.base_url, &key).await {
-        Ok(listed) => listed,
+    let catalogue = match fetch_provider_catalogue(&pick.base_url, &key).await {
+        Ok(catalogue) => catalogue,
         Err(e) => {
             let _ = writeln!(out, "  {}: skipped, {e}", pick.name);
             return None;
         }
     };
+    let listed: BTreeSet<String> = catalogue.iter().map(|e| e.id.clone()).collect();
+    let mut failed = BTreeSet::new();
     if let Some((fast, deep)) = prefs {
-        pick.fast = first_listed(&listed, fast);
-        pick.deep = first_listed(&listed, deep);
-    } else if pick.fast.as_ref().is_some_and(|m| !listed.contains(m)) {
-        let _ = writeln!(
-            out,
-            "  {}: {} is not in its model list",
-            pick.name,
-            pick.fast.clone().unwrap_or_default()
-        );
-        pick.fast = None;
-    }
-    for (label, slot) in [("fast", &mut pick.fast), ("deep", &mut pick.deep)] {
-        if let Some(model) = slot.clone() {
-            match confirm_model(&pick.base_url, &key, &model).await {
-                Ok(()) => {
-                    let _ = writeln!(out, "  {}: {label} = {model} (answered)", pick.name);
-                }
-                Err(why) => {
-                    let _ = writeln!(out, "  {}: {label} {model} left out, {why}", pick.name);
-                    *slot = None;
-                }
-            }
+        for (label, preferred, slot) in [
+            ("fast", fast, &mut pick.fast),
+            ("deep", deep, &mut pick.deep),
+        ] {
+            *slot = if let Some(model) = first_listed(&listed, preferred) {
+                confirm_listed(&pick.name, &pick.base_url, &key, label, model, out).await
+            } else {
+                let ranked = rank_candidates(&catalogue, &pick.name, label == "deep");
+                let mut tried = Tried {
+                    failed: &mut failed,
+                    out: &mut *out,
+                };
+                choose_from_list(&pick.name, &pick.base_url, &key, label, ranked, &mut tried).await
+            };
+        }
+    } else {
+        if pick.fast.as_ref().is_some_and(|m| !listed.contains(m)) {
+            let _ = writeln!(
+                out,
+                "  {}: {} is not in its model list",
+                pick.name,
+                pick.fast.clone().unwrap_or_default()
+            );
+            pick.fast = None;
+        }
+        if let Some(model) = pick.fast.take() {
+            pick.fast = confirm_listed(&pick.name, &pick.base_url, &key, "fast", model, out).await;
         }
     }
     if pick.fast.is_none() && pick.deep.is_none() {
-        if pick.name == "openrouter" && !listed.iter().any(|m| m.ends_with(":free")) {
-            let _ = writeln!(
-                out,
-                "  openrouter: your account lists no free models. OpenRouter hides them until free endpoints are allowed at \
-                 https://openrouter.ai/settings/privacy"
-            );
-        }
-        let sample: Vec<&str> = listed.iter().map(String::as_str).take(12).collect();
-        let _ = writeln!(
-            out,
-            "  {}: none of the usual models is available; it lists, for example: {}",
-            pick.name,
-            sample.join(", ")
-        );
+        explain_nothing_usable(&pick.name, &listed, out);
         return None;
     }
     Some(Checked { pick, live: true })
@@ -684,5 +864,213 @@ mod tests {
         );
         assert!(parse_custom("only,three,parts").is_err());
         assert!(parse_custom("bad name,u,K,m").is_err());
+    }
+
+    fn entry(id: &str, context: Option<u64>) -> CatalogueEntry {
+        CatalogueEntry {
+            id: id.into(),
+            context_length: context,
+        }
+    }
+
+    #[test]
+    fn ranking_drops_non_chat_models_and_hostile_ids() {
+        let long = "a".repeat(129);
+        let catalogue = [
+            entry("acme/chat-8b", None),
+            entry("acme/embed-v2", None),
+            entry("acme/text-embedding-3", None),
+            entry("acme/guard-1b", None),
+            entry("acme/model-vl-7b", None),
+            entry("bad\"id", None),
+            entry("new\nline", None),
+            entry(&long, None),
+            entry("", None),
+        ];
+        assert_eq!(
+            rank_candidates(&catalogue, "acme", false),
+            vec!["acme/chat-8b"]
+        );
+    }
+
+    #[test]
+    fn only_free_models_are_ranked_for_openrouter() {
+        let catalogue = [entry("a/paid-8b", Some(9)), entry("b/free-8b:free", None)];
+        assert_eq!(
+            rank_candidates(&catalogue, "openrouter", false),
+            vec!["b/free-8b:free"]
+        );
+        assert_eq!(rank_candidates(&catalogue, "nvidia", false).len(), 2);
+    }
+
+    #[test]
+    fn larger_context_comes_first_then_size_by_slot() {
+        let catalogue = [
+            entry("x/m-70b", Some(8_000)),
+            entry("x/m-8b", Some(8_000)),
+            entry("x/m-30b", Some(8_000)),
+            entry("x/long-8b", Some(128_000)),
+        ];
+        assert_eq!(
+            rank_candidates(&catalogue, "x", false),
+            vec!["x/long-8b", "x/m-8b", "x/m-30b", "x/m-70b"]
+        );
+        assert_eq!(
+            rank_candidates(&catalogue, "x", true),
+            vec!["x/long-8b", "x/m-70b", "x/m-30b", "x/m-8b"]
+        );
+    }
+
+    #[test]
+    fn families_break_ties_and_the_order_is_deterministic() {
+        let one = [
+            entry("z/zeta", None),
+            entry("q/qwen-x", None),
+            entry("a/alpha", None),
+        ];
+        let two = [
+            entry("a/alpha", None),
+            entry("z/zeta", None),
+            entry("q/qwen-x", None),
+        ];
+        let ranked = rank_candidates(&one, "x", false);
+        assert_eq!(ranked, vec!["q/qwen-x", "a/alpha", "z/zeta"]);
+        assert_eq!(ranked, rank_candidates(&two, "x", false));
+        assert_eq!(
+            rank_candidates(&[entry("dup", None), entry("dup", None)], "x", false),
+            vec!["dup"]
+        );
+    }
+
+    use axum::routing::{get, post};
+    use std::sync::{Arc, Mutex};
+
+    /// A provider listing `ids` (each with a context length) that answers chat only for `working` and records what was asked.
+    async fn mock(ids: &[(&str, u64)], working: &[&str]) -> (String, Arc<Mutex<Vec<String>>>) {
+        let data: Vec<Value> = ids
+            .iter()
+            .map(|(id, c)| serde_json::json!({"id": id, "context_length": c}))
+            .collect();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = asked.clone();
+        let working: Vec<String> = working.iter().map(|m| (*m).to_string()).collect();
+        let app = axum::Router::new()
+            .route(
+                "/models",
+                get(move || async move { axum::Json(serde_json::json!({ "data": data })) }),
+            )
+            .route(
+                "/chat/completions",
+                post(move |axum::Json(body): axum::Json<Value>| async move {
+                    let model = body["model"].as_str().unwrap_or_default().to_string();
+                    let ok = working.contains(&model);
+                    if let Ok(mut log) = log.lock() {
+                        log.push(model);
+                    }
+                    if ok {
+                        axum::Json(serde_json::json!({"choices": []})).into_response()
+                    } else {
+                        axum::http::StatusCode::NOT_FOUND.into_response()
+                    }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let addr = listener.local_addr().unwrap_or_else(|e| panic!("{e}"));
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        (format!("http://{addr}"), asked)
+    }
+
+    use axum::response::IntoResponse;
+
+    async fn check(base: &str, name: &str, prefs: Prefs) -> (Option<Checked>, String) {
+        let mut out = Vec::new();
+        let mut p = pick(name, None, None);
+        p.base_url = base.into();
+        let checked =
+            check_provider(p, Some(prefs), Some("secret-key-value".into()), &mut out).await;
+        (checked, String::from_utf8(out).unwrap_or_default())
+    }
+
+    #[tokio::test]
+    async fn a_listed_preference_wins_over_the_list() {
+        let (base, asked) = mock(&[("pref", 1), ("big-8b", 99_000)], &["pref", "big-8b"]).await;
+        let (checked, out) = check(&base, "acme", (&["pref"], &["pref"])).await;
+        let checked = checked.unwrap_or_else(|| panic!("{out}"));
+        assert_eq!(checked.pick.fast.as_deref(), Some("pref"));
+        assert!(!out.contains("live list"), "{out}");
+        assert!(
+            asked
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+                .all(|m| m == "pref")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_listed_model_that_answers_is_chosen_when_the_preferences_are_gone() {
+        let (base, _) = mock(
+            &[("old", 1), ("fresh-8b", 32_000), ("fresh-70b", 32_000)],
+            &["fresh-8b", "fresh-70b"],
+        )
+        .await;
+        let (checked, out) = check(&base, "acme", (&["gone"], &["gone"])).await;
+        let checked = checked.unwrap_or_else(|| panic!("{out}"));
+        assert_eq!(checked.pick.fast.as_deref(), Some("fresh-8b"), "{out}");
+        assert_eq!(checked.pick.deep.as_deref(), Some("fresh-70b"), "{out}");
+        assert!(out.contains("chosen from the live list"), "{out}");
+        assert!(!out.contains("secret-key-value"));
+    }
+
+    #[tokio::test]
+    async fn four_failures_leave_a_slot_empty_and_each_slot_makes_at_most_four_requests() {
+        let ids: Vec<(String, u64)> = (0..9).map(|i| (format!("m{i}"), 9 - i)).collect();
+        let listed: Vec<(&str, u64)> = ids.iter().map(|(m, c)| (m.as_str(), *c)).collect();
+        let (base, asked) = mock(&listed, &[]).await;
+        let (checked, out) = check(&base, "acme", (&["gone"], &[])).await;
+        assert!(checked.is_none(), "{out}");
+        let asked = asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        assert_eq!(
+            asked,
+            vec!["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7"],
+            "{out}"
+        );
+        assert_eq!(out.matches("fast m").count(), 4, "{out}");
+        assert_eq!(out.matches("deep m").count(), 4, "{out}");
+        assert!(!out.contains("secret-key-value"));
+    }
+
+    #[tokio::test]
+    async fn only_an_answering_model_is_written() {
+        let (base, _) = mock(&[("a-8b", 5), ("b-8b", 4)], &["b-8b"]).await;
+        let (checked, out) = check(&base, "acme", (&["gone"], &[])).await;
+        assert_eq!(
+            checked
+                .unwrap_or_else(|| panic!("{out}"))
+                .pick
+                .fast
+                .as_deref(),
+            Some("b-8b")
+        );
+        assert!(out.contains("a-8b tried from the live list"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn the_openrouter_hint_fires_only_when_no_free_model_is_listed() {
+        let (base, _) = mock(&[("x/paid", 1)], &[]).await;
+        let (_, out) = check(&base, "openrouter", (&["gone"], &["gone"])).await;
+        assert!(out.contains("lists no free models"), "{out}");
+        let (base, _) = mock(&[("x/free:free", 1)], &[]).await;
+        let (_, out) = check(&base, "openrouter", (&["gone"], &["gone"])).await;
+        assert!(!out.contains("lists no free models"), "{out}");
+        assert!(
+            out.contains("x/free:free tried from the live list"),
+            "{out}"
+        );
     }
 }

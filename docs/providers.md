@@ -27,6 +27,21 @@ headers = { "x-opencode-session" = "humpyard", "user-agent" = "humpyard/0.1" }
 - **Reasoning models spend `max_tokens` on reasoning.** With a tiny `max_tokens` the visible
   content can be empty; use a few hundred tokens in tests.
 
+## When the usual models are gone
+
+`humpyard init` and `humpyard up` prefer a short list of models for each built-in provider. Preset ids go stale within weeks
+(OpenRouter and NVIDIA did), so when none of the preferred ids for a slot is listed, the command ranks what the provider does
+list and tries up to four, in order, with the same one-request check. The first that answers is written, and the output says
+the choice came from the live list.
+
+- **What is ranked:** chat models only (ids naming embedding, guard, safety, rerank, speech, image, vision or OCR models are
+  skipped, as are ids with unusual characters); for OpenRouter only `:free` models; larger stated context first; then, by the
+  size in the id, smaller for `fast` and larger for `deep`; then a short list of well-known families; then the id, so the
+  order is the same every time.
+- **What it cannot do:** judge quality. A model that answers one word may still be poor at real work. Check what was chosen with
+  `humpyard models check` and change it in the file.
+- **When nothing answers:** nothing is written, and the output lists each model tried and why it failed.
+
 ## What was verified end to end
 
 Against real models, with a dead first endpoint to force failover:

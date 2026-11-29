@@ -26,7 +26,9 @@ humpyard serve --config config.toml
   OpenAI-compatible endpoint. Run it without `--provider` in a terminal to be asked.
 - Each key is read only from the environment variable the config names. It is never printed, stored or asked for.
 - It lists each provider's models and writes a model only if the provider lists it and it answers one small
-  request, so a retired model never reaches the file. A provider whose variable is unset is written unchecked.
+  request, so a retired model never reaches the file. When none of a provider's usual models is listed, it ranks the models the
+  provider does list (chat models only; free ones for OpenRouter; larger stated context first) and tries up to four per slot, keeping
+  the first that answers and saying that the choice came from the live list. A provider whose variable is unset is written unchecked.
 - The file listens on `127.0.0.1` and has two targets, `fast` and `deep`. It sends one test request through
   the result and prints the reply and the target that served it. An existing file is never overwritten.
 - Pass `--out -` to print the configuration to standard output instead of creating a file, with progress

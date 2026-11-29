@@ -131,8 +131,16 @@ pub fn parse_source(body: &str, provider_id: &str) -> Result<SourceModels, Disco
     Ok(out)
 }
 
-/// The model ids an OpenAI-compatible `/models` response lists.
-pub fn parse_provider_list(body: &str) -> Result<BTreeSet<String>, DiscoverError> {
+/// One model of a provider's list: the id and, where the provider states it, the context length.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CatalogueEntry {
+    pub id: String,
+    pub context_length: Option<u64>,
+}
+
+/// The models an OpenAI-compatible `/models` response lists, with the context length where it is stated. Unknown or
+/// oddly typed fields are ignored; an entry with no readable id is skipped.
+pub fn parse_provider_catalogue(body: &str) -> Result<Vec<CatalogueEntry>, DiscoverError> {
     let value: Value = serde_json::from_str(body)
         .map_err(|e| DiscoverError::Source(format!("`/models` did not return JSON: {e}")))?;
     let items = value["data"]
@@ -143,11 +151,23 @@ pub fn parse_provider_list(body: &str) -> Result<BTreeSet<String>, DiscoverError
     Ok(items
         .iter()
         .filter_map(|item| {
-            item.as_str()
+            let id = item
+                .as_str()
                 .or_else(|| item["id"].as_str())
-                .or_else(|| item["name"].as_str())
-                .map(str::to_string)
+                .or_else(|| item["name"].as_str())?;
+            Some(CatalogueEntry {
+                id: id.to_string(),
+                context_length: item["context_length"].as_u64(),
+            })
         })
+        .collect())
+}
+
+/// The model ids an OpenAI-compatible `/models` response lists.
+pub fn parse_provider_list(body: &str) -> Result<BTreeSet<String>, DiscoverError> {
+    Ok(parse_provider_catalogue(body)?
+        .into_iter()
+        .map(|entry| entry.id)
         .collect())
 }
 
@@ -216,6 +236,27 @@ pub async fn fetch_provider_models_within(
     api_key: &str,
     timeout: Duration,
 ) -> Result<BTreeSet<String>, ListFailure> {
+    let (_, text) = fetch_list_body(base_url, api_key, timeout).await?;
+    parse_provider_list(&text).map_err(|e| ListFailure::Unusable(e.to_string()))
+}
+
+/// A provider's model list with the context length where it is stated (for choosing models when the usual ones are gone).
+pub async fn fetch_provider_catalogue(
+    base_url: &str,
+    api_key: &str,
+) -> Result<Vec<CatalogueEntry>, DiscoverError> {
+    let (_, text) = fetch_list_body(base_url, api_key, FETCH_TIMEOUT)
+        .await
+        .map_err(|failure| DiscoverError::Source(failure.to_string()))?;
+    parse_provider_catalogue(&text)
+}
+
+/// The text of `{base_url}/models`, fetched only from that host with redirects refused, and the URL it came from.
+async fn fetch_list_body(
+    base_url: &str,
+    api_key: &str,
+    timeout: Duration,
+) -> Result<(String, String), ListFailure> {
     let url = format!("{}/models", base_url.trim_end_matches('/'));
     let client = reqwest::Client::builder()
         .timeout(timeout)
@@ -247,7 +288,7 @@ pub async fn fetch_provider_models_within(
     }
     let text = String::from_utf8(body)
         .map_err(|_| ListFailure::Unusable(format!("{url} is not UTF-8 text")))?;
-    parse_provider_list(&text).map_err(|e| ListFailure::Unusable(e.to_string()))
+    Ok((url, text))
 }
 
 /// One generated target, as it is written to the file.
