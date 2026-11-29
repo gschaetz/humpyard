@@ -366,3 +366,132 @@ async fn two_baselines_do_not_share_a_cached_result() {
     close(&medium["summary"]["baseline_cost_usd"], 0.0625);
     close(&big["summary"]["baseline_cost_usd"], 0.125);
 }
+
+// ---- built-in references (change `add-reference-baselines`, ADR 0040) ----
+
+#[tokio::test]
+async fn free_traffic_against_a_reference_shows_what_it_would_have_cost() {
+    let rig = rig().await;
+    rig.traffic().await;
+    let (status, answer) = rig
+        .stats("group_by=route&baseline=reference/claude-sonnet")
+        .await;
+    assert_eq!(status, 200, "{answer}");
+    let free = &group(&answer, "free-route")["vs_baseline"];
+    // At $2 in and $10 out a call of 1,000 and 500 tokens is 7,000 micro-USD; three free calls, all of it saved.
+    close(&free["baseline_cost_usd"], 0.021);
+    close(&free["cost_usd"], 0.0);
+    close(&free["saved_usd"], 0.021);
+    close(&free["saved_ratio"], 1.0);
+    assert_eq!(free["calls_priced"], 3);
+    // The groups add up to the summary, as for a configured endpoint.
+    close(&answer["summary"]["baseline_cost_usd"], 0.035);
+    assert_eq!(answer["summary"]["calls_left_out"], 1);
+}
+
+#[tokio::test]
+async fn a_reference_answer_says_it_is_built_in_and_when_it_was_written() {
+    let rig = rig().await;
+    rig.traffic().await;
+    let (_, answer) = rig.stats("baseline=reference/claude-opus").await;
+    let baseline = &answer["baseline"];
+    assert_eq!(baseline["endpoint"], "reference/claude-opus");
+    assert_eq!(baseline["kind"], "reference");
+    assert_eq!(baseline["label"], "Claude Opus 5.5");
+    let as_of = baseline["as_of"].as_str().unwrap();
+    assert_eq!(as_of.len(), 10, "{as_of}");
+    close(&baseline["input_per_million_usd"], 4.0);
+    close(&baseline["cached_input_per_million_usd"], 0.2);
+    close(&baseline["output_per_million_usd"], 20.0);
+    let basis = baseline["basis"].as_str().unwrap();
+    assert!(
+        basis.contains("built-in") && basis.contains(as_of) && basis.contains("change"),
+        "{basis}"
+    );
+    assert!(!basis.contains("from the configuration"), "{basis}");
+}
+
+#[tokio::test]
+async fn a_configured_baseline_keeps_its_figures_and_its_basis() {
+    let rig = rig().await;
+    rig.traffic().await;
+    let (_, answer) = rig.stats("baseline=p/big").await;
+    let baseline = &answer["baseline"];
+    assert_eq!(baseline["kind"], "endpoint");
+    assert!(baseline.get("label").is_none() && baseline.get("as_of").is_none());
+    assert!(
+        baseline["basis"]
+            .as_str()
+            .unwrap()
+            .contains("prices from the configuration")
+    );
+    close(&answer["summary"]["baseline_cost_usd"], 0.125);
+}
+
+#[tokio::test]
+async fn an_unknown_or_hostile_reference_is_refused_and_never_echoed() {
+    let rig = rig().await;
+    rig.traffic().await;
+    let long = format!("reference/{}", "a".repeat(5_000));
+    for wanted in [
+        "reference/nope".to_string(),
+        "reference/".to_string(),
+        "reference/%3Cscript%3Ealert(1)%3C%2Fscript%3E".to_string(),
+        long,
+    ] {
+        let (status, answer) = rig.stats(&format!("baseline={wanted}")).await;
+        assert_eq!(status, 400, "{wanted:.40}");
+        let message = answer["error"]["message"].as_str().unwrap();
+        assert!(message.contains("not a built-in reference"), "{message}");
+        assert!(
+            !message.contains("script") && !message.contains("aaaa") && !message.contains("nope"),
+            "the value must not come back: {message}"
+        );
+    }
+    // Nothing was read or changed: a normal read still sees the traffic.
+    let (status, answer) = rig.stats("baseline=reference/claude-sonnet").await;
+    assert_eq!(status, 200);
+    close(&answer["summary"]["baseline_cost_usd"], 0.035);
+}
+
+#[tokio::test]
+async fn the_client_statistics_refuse_a_reference_baseline_too() {
+    let rig = rig().await;
+    rig.traffic().await;
+    let response = reqwest::Client::new()
+        .get(format!(
+            "{}/v1/stats?baseline=reference/claude-sonnet",
+            rig.url
+        ))
+        .bearer_auth(&rig.client_key)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 400);
+    let message = response.text().await.unwrap();
+    assert!(
+        message.contains("unknown parameter `baseline`"),
+        "{message}"
+    );
+}
+
+#[tokio::test]
+async fn a_reference_does_not_change_what_anything_costs() {
+    let rig = rig().await;
+    rig.traffic().await;
+    let (_, plain) = rig.stats("group_by=route").await;
+    let (_, with) = rig
+        .stats("group_by=route&baseline=reference/claude-opus")
+        .await;
+    // The ledger's own figures are the same whether or not a reference is asked for.
+    for name in ["free-route", "paid-route"] {
+        assert_eq!(
+            group(&plain, name)["cost_usd"],
+            group(&with, name)["cost_usd"]
+        );
+        assert_eq!(
+            group(&plain, name)["answered"],
+            group(&with, name)["answered"]
+        );
+    }
+}

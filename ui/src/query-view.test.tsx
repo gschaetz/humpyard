@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Client } from "./api/client";
-import { bucket, config, group, health, quietBucket, series, stats, withBaseline } from "./fixtures";
+import { bucket, config, group, health, quietBucket, series, stats, withBaseline, withReferences } from "./fixtures";
 import { QueryView } from "./query-view";
 
 const none = () => undefined;
@@ -379,6 +379,58 @@ describe("comparing the traffic with a baseline", () => {
     show(client({ config: () => Promise.resolve(config({ name: "a/b", price: null })) }));
     await screen.findByRole("table");
     expect(screen.queryByLabelText("Compare with")).toBeNull();
+  });
+
+  it("offers the built-in references even when nothing in the configuration is priced", async () => {
+    show(client({ config: () => Promise.resolve(withReferences(config({ name: "a/b", price: null }))) }));
+    const select = await screen.findByLabelText<HTMLSelectElement>("Compare with");
+    expect([...select.options].map((o) => o.value)).toEqual(["", "reference/claude-sonnet", "reference/claude-opus"]);
+    expect(select.options[1]?.textContent).toBe("Claude Sonnet 5.5, built-in reference of 2026-11-28 ($2 in, $10 out)");
+  });
+
+  it("shows the strip, naming a built-in price and its date, when a reference is chosen", async () => {
+    const calls: (string | undefined)[] = [];
+    const c = client({
+      config: () => Promise.resolve(withReferences(config({ name: "a/b", price: null }))),
+      stats: (query) => {
+        calls.push(query?.baseline);
+        return Promise.resolve(
+          query?.baseline === undefined
+            ? stats(group("fast"))
+            : withBaseline(stats(group("fast")), { endpoint: query.baseline }, { label: "Claude Opus 5.5", as_of: "2026-11-28" }),
+        );
+      },
+    });
+    show(c);
+    fireEvent.change(await screen.findByLabelText("Compare with"), { target: { value: "reference/claude-opus" } });
+    const strip = await screen.findByLabelText("What this traffic would have cost");
+    expect(strip.textContent).toContain("At Claude Opus 5.5 (a built-in reference price written 2026-11-28;");
+    expect(calls).toContain("reference/claude-opus");
+    expect(window.location.hash).toContain("baseline=reference%2Fclaude-opus");
+  });
+
+  it("offers no reference, and no choice, when the gateway lists none", async () => {
+    show(client({ config: () => Promise.resolve(config({ name: "a/b", price: null })) }));
+    await screen.findByRole("table");
+    expect(screen.queryByLabelText("Compare with")).toBeNull();
+  });
+
+  it("reads a hostile reference in the fragment as none and creates no element from it", async () => {
+    window.history.replaceState(null, "", "#baseline=reference%2F%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E");
+    const calls: (string | undefined)[] = [];
+    show(
+      client({
+        config: () => Promise.resolve(withReferences(config({ name: "a/b", price: null }))),
+        stats: (query) => {
+          calls.push(query?.baseline);
+          return Promise.resolve(stats(group("fast")));
+        },
+      }),
+    );
+    await screen.findByRole("table");
+    expect(calls.every((b) => b === undefined)).toBe(true);
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.queryByLabelText("What this traffic would have cost")).toBeNull();
   });
 
   it("hides the choice, and changes nothing else, when the configuration cannot be read", async () => {

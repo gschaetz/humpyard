@@ -171,7 +171,7 @@ would let read the configuration file. Each request logs the admin id and the ou
 | `GET /admin/v1/health` | what `GET /v1/health` returns: skipped endpoints, latency, the loaded configuration, the last reload |
 | `GET /admin/v1/quota` | what `GET /v1/quota` returns |
 | `GET /admin/v1/decisions` | the decision log of **every key**, newest first, each failed attempt with the provider's `message`; `?key=alice` narrows it to one key, and the usual filters (`limit`, `route`, `outcome`, `since_ms`, ...) apply |
-| `GET /admin/v1/stats` | the [statistics](budgets.md#statistics) of **every key**; `?key=alice` narrows them, and `window` and `group_by` work as on `/v1/stats`, which `group_by` extends with `actor` and `owner` ([below](#statistics-by-actor-and-owner)); `baseline` prices the same calls at an endpoint you name ([below](#what-the-traffic-would-have-cost)); a [heavy read](#heavy-reads) |
+| `GET /admin/v1/stats` | the [statistics](budgets.md#statistics) of **every key**; `?key=alice` narrows them, and `window` and `group_by` work as on `/v1/stats`, which `group_by` extends with `actor` and `owner` ([below](#statistics-by-actor-and-owner)); `baseline` prices the same calls at an endpoint you name, or at a built-in reference price ([below](#what-the-traffic-would-have-cost)); a [heavy read](#heavy-reads) |
 | `GET /admin/v1/stats/series` | the same statistics [over time](#statistics-over-time): equal buckets per group; a [heavy read](#heavy-reads) |
 | `GET /admin/v1/credentials` | every admin credential: `id`, `kind`, `scopes`, `expires`, and `revoked` while a revocation is in force |
 
@@ -213,6 +213,15 @@ as well, and another model counts tokens differently. Only answered calls whose 
 cost; calls that reported none are counted in `calls_left_out`, and the classifier and judge calls are in neither, so a
 saving cannot come from a missing record. `saved_usd` is the arithmetic difference and is negative when the baseline would
 have been cheaper; `saved_ratio` is that over the baseline cost, and null when the baseline cost is nothing.
+
+**Built-in reference prices.** A configuration with no priced endpoint (a free-tier first config from `humpyard up`) has
+nothing to compare with, so the gateway carries a small table of well-known models. `baseline=reference/<name>` prices the
+calls at one of them exactly as above, and `GET /admin/v1/config` lists them under `references` (name, label, the three
+prices per million tokens and `as_of`, the day the price was written). The answer's `baseline` then has `kind: "reference"`,
+the `label` and `as_of`, and its `basis` says the price is built in, from that day, and that list prices change; for a
+configured endpoint `kind` is `"endpoint"`. The table is the vendor's published list price, reviewed at each release, and it
+is read by nothing else: it prices no request, budget, quota or ledger row ([ADR 0040](adr/0040-built-in-reference-prices-are-read-only-by-the-baseline-comparison.md)).
+A `reference/` name that is not in the table is a 400, and a configured provider cannot be named `reference`.
 
 A `baseline` that is not an endpoint of the configuration, has no price or has a tiered price (a call's cost then depends
 on its prompt size) is a 400 saying which, and nothing is read. The client `GET /v1/stats` does not take it, because it

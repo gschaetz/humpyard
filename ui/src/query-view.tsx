@@ -143,14 +143,15 @@ export function QueryView(props: { client: Client; onRefused: () => void; prefer
   useEffect(() => {
     loadOffered();
   }, [loadOffered]);
-  // Under `humpyard up` the comparison is chosen once, when the configuration is first read: the dearest priced endpoint,
+  // Under `humpyard up` the comparison is chosen once, when the configuration is first read: the dearest endpoint with a price above zero (else the first built-in reference),
   // which is what the same traffic would have cost on the model a person would otherwise have sent everything to. Choosing
   // "none" afterwards sticks, because this runs only once.
   const defaulted = useRef(false);
   useEffect(() => {
     if (props.preferBaseline !== true || defaulted.current || !configRead) return;
     defaulted.current = true;
-    const first = offered[0];
+    // A free endpoint (a price of zero) is no comparison: it would show nothing saved against itself.
+    const first = offered.find((o) => o.input > 0 || o.output > 0);
     if (query.baseline === "" && first !== undefined) change({ baseline: first.name });
   }, [props.preferBaseline, configRead, offered]);
 

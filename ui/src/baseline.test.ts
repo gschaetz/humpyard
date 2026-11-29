@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api/client";
-import { describeBaseline, effectiveBaseline, isUnknownBaseline, money, offeredBaselines, perMillion } from "./baseline";
-import { config, withBaseline } from "./fixtures";
+import { describeBaseline, effectiveBaseline, isUnknownBaseline, money, offeredBaselines, offeredLabel, perMillion, type Offered } from "./baseline";
+import { config, REFERENCES, withBaseline, withReferences } from "./fixtures";
 import { group, stats } from "./fixtures";
 
 describe("the endpoints a baseline can be", () => {
@@ -19,7 +19,7 @@ describe("the endpoints a baseline can be", () => {
     );
     expect(offered.map((o) => o.name)).toEqual(["openai/big", "meta/x/y", "openai/small", "free/m"]);
     // The first target that names an endpoint wins.
-    expect(offered[0]).toEqual({ name: "openai/big", input: 3, output: 15 });
+    expect(offered[0]).toEqual({ name: "openai/big", input: 3, output: 15, kind: "endpoint" });
   });
 
   it("are none when nothing is priced or the configuration has no targets", () => {
@@ -34,6 +34,56 @@ describe("the endpoints a baseline can be", () => {
       expect(effectiveBaseline(wanted, offered)).toBe("");
     }
     expect(effectiveBaseline("openai/big", [])).toBe("");
+  });
+});
+
+describe("the built-in references", () => {
+  it("are offered after the priced endpoints, in the order the gateway lists them", () => {
+    const offered = offeredBaselines(withReferences(config({ name: "openai/small", price: { input: 0.15, output: 0.6 } })));
+    expect(offered.map((o) => o.name)).toEqual(["openai/small", "reference/claude-sonnet", "reference/claude-opus"]);
+    expect(offered[1]).toEqual({
+      name: "reference/claude-sonnet",
+      input: 2,
+      output: 10,
+      kind: "reference",
+      label: "Claude Sonnet 5.5",
+      asOf: "2026-11-28",
+    });
+  });
+
+  it("are all there is when nothing in the configuration is priced, so a free-tier setup still has a comparison", () => {
+    const offered = offeredBaselines(withReferences(config({ name: "free/m", price: { input: 0, output: 0 } })));
+    expect(offered.map((o) => o.name)).toEqual(["free/m", "reference/claude-sonnet", "reference/claude-opus"]);
+    expect(offeredBaselines(withReferences(config({ name: "a/b", price: null }))).map((o) => o.name)).toEqual(
+      REFERENCES.map((r) => r.name),
+    );
+  });
+
+  it("are not offered by a gateway that lists none", () => {
+    expect(offeredBaselines(config({ name: "a/b", price: null }))).toEqual([]);
+  });
+
+  it("are selectable from the fragment only when exactly one that was listed", () => {
+    const offered = offeredBaselines(withReferences(config({ name: "a/b", price: null })));
+    expect(effectiveBaseline("reference/claude-sonnet", offered)).toBe("reference/claude-sonnet");
+    for (const wanted of ["reference/", "reference/nope", "Reference/claude-sonnet", "reference/<script>alert(1)</script>"]) {
+      expect(effectiveBaseline(wanted, offered)).toBe("");
+    }
+    expect(effectiveBaseline("reference/claude-sonnet", [])).toBe("");
+  });
+
+  it("are labelled as built in, with the day the price was written", () => {
+    const [sonnet] = offeredBaselines(withReferences(config({ name: "a/b", price: null })));
+    expect(sonnet).toBeDefined();
+    expect(offeredLabel(sonnet as Offered)).toBe("Claude Sonnet 5.5, built-in reference of 2026-11-28 ($2 in, $10 out)");
+    expect(offeredLabel({ name: "p/m", input: 1, output: 2, kind: "endpoint" })).toBe("p/m ($1 in, $2 out)");
+  });
+
+  it("are described by the strip as a built-in price with its date", () => {
+    const answer = withBaseline(stats(group("a")), { endpoint: "reference/claude-sonnet" }, { label: "Claude Sonnet 5.5", as_of: "2026-11-28" });
+    const { headline } = describeBaseline(answer.summary, answer.baseline);
+    expect(headline).toContain("At Claude Sonnet 5.5 (a built-in reference price written 2026-11-28;");
+    expect(headline).toContain("this traffic would have cost $0.018.");
   });
 });
 

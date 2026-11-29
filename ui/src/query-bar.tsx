@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { perMillion, type Offered } from "./baseline";
+import { offeredLabel, type Offered } from "./baseline";
 import { METRIC_LABELS } from "./chart-data";
 import { GROUPS, METRICS, REFRESHES, WINDOWS, ZONES, type Group, type Metric, type Query, type Refresh, type Window, type Zone } from "./query";
 
@@ -94,7 +94,7 @@ export function QueryBar(props: {
           <select value={props.baseline} onChange={(event) => { props.onQuery({ baseline: event.currentTarget.value }); }}>
             <option value="">None</option>
             {props.offered.map((o) => (
-              <option key={o.name} value={o.name}>{`${o.name} (${perMillion(o.input)} in, ${perMillion(o.output)} out)`}</option>
+              <option key={o.name} value={o.name}>{offeredLabel(o)}</option>
             ))}
           </select>
         </label>

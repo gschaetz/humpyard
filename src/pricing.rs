@@ -84,6 +84,67 @@ pub fn baseline_price<'a>(
     }
 }
 
+/// The prefix of a built-in reference baseline's name. A configured provider may not be called `reference`, so a name
+/// with this prefix is never a `provider/model` of the configuration (ADR 0040).
+pub const REFERENCE_PREFIX: &str = "reference/";
+
+/// A built-in reference price: what a well-known model costs per million tokens, for the baseline comparison only
+/// (ADR 0040). It prices no request, budget, quota or ledger row, and a person reviews it at each release.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReferencePrice {
+    /// `reference/<name>`, the value of `baseline`.
+    pub name: &'static str,
+    /// What it is, as shown to a person.
+    pub label: &'static str,
+    /// USD per million fresh input tokens.
+    pub input: f64,
+    /// USD per million cache-read tokens.
+    pub cached_input: f64,
+    /// USD per million output tokens.
+    pub output: f64,
+    /// The day the price was written (`YYYY-MM-DD`).
+    pub as_of: &'static str,
+}
+
+impl ReferencePrice {
+    /// The price as the arithmetic of a configured endpoint takes it (no tiers).
+    pub fn price(&self) -> Price {
+        Price {
+            input: self.input,
+            output: self.output,
+            cached_input: Some(self.cached_input),
+            tiers: Vec::new(),
+        }
+    }
+}
+
+/// The built-in references, the first being what the page chooses when nothing in the configuration is priced.
+/// Prices are Anthropic's published list prices, from <https://platform.claude.com/docs/en/about-claude/pricing>
+/// on 2026-11-28 (Claude Sonnet 5.5: $2 input, $0.10 cache read, $10 output; Claude Opus 5.5: $4, $0.20, $20).
+pub const REFERENCE_PRICES: [ReferencePrice; 2] = [
+    ReferencePrice {
+        name: "reference/claude-sonnet",
+        label: "Claude Sonnet 5.5",
+        input: 2.0,
+        cached_input: 0.10,
+        output: 10.0,
+        as_of: "2026-11-28",
+    },
+    ReferencePrice {
+        name: "reference/claude-opus",
+        label: "Claude Opus 5.5",
+        input: 4.0,
+        cached_input: 0.20,
+        output: 20.0,
+        as_of: "2026-11-28",
+    },
+];
+
+/// The built-in reference named `name` (`reference/<name>`), by exact match.
+pub fn reference_price(name: &str) -> Option<&'static ReferencePrice> {
+    REFERENCE_PRICES.iter().find(|r| r.name == name)
+}
+
 /// A lower bound on what a request costs at `price`, in micro-USD (fractional): `prompt_low` tokens at the
 /// lowest input rate and `output` tokens at the lowest output rate, over the base price and every tier.
 /// It can only under-count, so a request whose bound exceeds a ceiling is certain to exceed it.
@@ -123,6 +184,59 @@ mod tests {
         cached_input: None,
         tiers: Vec::new(),
     };
+
+    #[test]
+    fn every_reference_has_a_date_a_prefixed_name_and_positive_prices() {
+        for r in &REFERENCE_PRICES {
+            assert!(r.name.starts_with(REFERENCE_PREFIX), "{}", r.name);
+            let ok = r.as_of.len() == 10
+                && r.as_of.char_indices().all(|(i, c)| match i {
+                    4 | 7 => c == '-',
+                    _ => c.is_ascii_digit(),
+                });
+            assert!(ok, "{} has a bad date {}", r.name, r.as_of);
+            assert!(
+                r.input > 0.0 && r.cached_input > 0.0 && r.output > 0.0,
+                "{}",
+                r.name
+            );
+            assert_ne!(r.label, "");
+        }
+    }
+
+    #[test]
+    fn a_reference_resolves_by_exact_name_only() {
+        assert!(reference_price("reference/claude-sonnet").is_some());
+        for odd in [
+            "reference/",
+            "reference/nope",
+            "Reference/claude-sonnet",
+            "reference/claude-sonnet ",
+            "reference/<script>alert(1)</script>",
+            &"reference/".repeat(10_000),
+            "openai/gpt-big",
+        ] {
+            assert!(reference_price(odd).is_none(), "{odd:.40}");
+        }
+    }
+
+    #[test]
+    fn a_reference_prices_tokens_like_an_endpoint_of_the_same_price() {
+        let r = reference_price("reference/claude-sonnet").unwrap_or_else(|| unreachable!());
+        let reference = linear_cost_micro_usd(&r.price(), 1_000, 4_000, 500);
+        let endpoint = Price {
+            input: r.input,
+            output: r.output,
+            cached_input: Some(r.cached_input),
+            tiers: Vec::new(),
+        };
+        assert_eq!(
+            reference,
+            linear_cost_micro_usd(&endpoint, 1_000, 4_000, 500)
+        );
+        // 1,000 x $2 + 4,000 x $0.10 + 500 x $10 = 2,000 + 400 + 5,000 micro-USD.
+        assert!((reference - 7_400.0).abs() < 1e-6, "{reference}");
+    }
 
     #[test]
     fn spec_example_costs_three_thousandths_of_a_dollar() {

@@ -423,6 +423,41 @@ fn only_the_up_command_uses_the_key_store() {
     );
 }
 
+/// ADR 0040: the built-in reference prices are read only by the baseline comparison (the statistics) and the admin
+/// configuration listing, so no cost, budget, quota or ledger figure can come to depend on another vendor's list price.
+#[test]
+fn only_the_baseline_comparison_and_the_config_listing_read_the_reference_prices() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let allowed = ["pricing.rs", "server/stats.rs", "server/admin.rs"];
+    let mut offenders = Vec::new();
+    for path in rust_files(&src) {
+        let relative = path
+            .strip_prefix(&src)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if allowed.contains(&relative.as_str()) {
+            continue;
+        }
+        let code = production_code(&fs::read_to_string(&path).unwrap());
+        if [
+            "REFERENCE_PRICES",
+            "reference_price(",
+            "ReferencePrice",
+            "REFERENCE_PREFIX",
+        ]
+        .iter()
+        .any(|name| code.contains(name))
+        {
+            offenders.push(relative);
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "these files use the built-in reference prices, which only the baseline comparison may: {offenders:?}"
+    );
+}
+
 /// Only the pool (which skips drained endpoints) and the server (which plans) may read runtime overrides, so
 /// nothing else can come to change what a request is allowed to reach (`add-runtime-overrides`, ADR 0025).
 #[test]

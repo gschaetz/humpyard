@@ -133,3 +133,66 @@ fn the_fingerprint_changes_whenever_a_credential_does() {
     std::fs::write(&path, BASE).unwrap();
     assert_ne!(original, fingerprint_of(&check_config(&path)));
 }
+
+// ---- built-in reference prices (change `add-reference-baselines`, ADR 0040) ----
+
+/// Serves `text` and returns its address, a client key that may read the configuration, and an admin credential.
+async fn serve_with_keys(extra: &str) -> (String, String, String) {
+    let (admin_secret, admin_hash) = humpyard::auth::generate_key().unwrap();
+    let (reader, reader_hash) = humpyard::auth::generate_key().unwrap();
+    let text = format!(
+        "{BASE}{extra}[keys.reader]\nsha256 = \"{reader_hash}\"\nread_config = true\n{}",
+        admin_block(&admin_hash, "[\"read\"]")
+    );
+    let config = Config::from_toml(&text, |_| Some("k".into())).unwrap();
+    let url = format!(
+        "http://{}",
+        serve(server::router(config).await.unwrap()).await
+    );
+    (url, reader, admin_secret)
+}
+
+async fn get_json(url: &str, path: &str, key: &str) -> Value {
+    reqwest::Client::new()
+        .get(format!("{url}{path}"))
+        .bearer_auth(key)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_admin_configuration_lists_the_built_in_references_and_a_client_view_does_not() {
+    let (url, reader, admin) = serve_with_keys("").await;
+    let admin_view = get_json(&url, "/admin/v1/config", &admin).await;
+    let references = admin_view["references"].as_array().unwrap();
+    assert_ne!(references.len(), 0);
+    for r in references {
+        assert!(r["name"].as_str().unwrap().starts_with("reference/"));
+        assert_ne!(r["label"].as_str().unwrap(), "");
+        assert!(r["input_per_million_usd"].as_f64().unwrap() > 0.0);
+        assert!(r["cached_input_per_million_usd"].as_f64().unwrap() > 0.0);
+        assert!(r["output_per_million_usd"].as_f64().unwrap() > 0.0);
+        assert_eq!(r["as_of"].as_str().unwrap().len(), 10);
+    }
+    // A client key that may read the configuration is not shown them.
+    let client_view = get_json(&url, "/v1/config", &reader).await;
+    assert!(client_view.get("references").is_none(), "{client_view}");
+    assert!(
+        !client_view.to_string().contains("reference/"),
+        "{client_view}"
+    );
+}
+
+#[tokio::test]
+async fn the_list_does_not_depend_on_the_configuration() {
+    let (plain, _, plain_admin) = serve_with_keys("").await;
+    let priced = "[targets.u]\nendpoints = [{ provider = \"p\", model = \"u\", price = { input = 9.0, output = 9.0 } }]\n";
+    let (other, _, other_admin) = serve_with_keys(priced).await;
+    let a = get_json(&plain, "/admin/v1/config", &plain_admin).await;
+    let b = get_json(&other, "/admin/v1/config", &other_admin).await;
+    assert_eq!(a["references"], b["references"]);
+}

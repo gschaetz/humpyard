@@ -202,7 +202,7 @@ failure rate, p50) to each target it lists.
 `baseline=<provider>/<model>`, an endpoint of your configuration that has a price, and price the tokens your answered
 calls used at that endpoint's rates, beside what they actually cost: the gap is what the routing saved against sending
 everything there. It is an estimate and says so in the answer, it covers only calls whose provider reported usage, and
-it is not offered to client keys. See [the API guide](api.md#what-the-traffic-would-have-cost) and
+it is not offered to client keys. With no priced endpoint, `baseline=reference/<name>` prices them at a built-in reference model instead (dated, and saying prices change). See [the API guide](api.md#what-the-traffic-would-have-cost) and
 [Cut the cost of coding-agent traffic](cut-agent-costs.md#what-would-it-have-cost).
 
 ### Cache use and sessions

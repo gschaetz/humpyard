@@ -417,6 +417,7 @@ pub(super) fn validate(raw: &RawConfig) -> Result<(), ConfigError> {
         return Err(invalid("at least one target is required"));
     }
     for (name, provider) in &raw.providers {
+        validate_provider_name(name)?;
         validate_headers(name, &provider.headers)?;
         validate_request_adaptation(name, provider)?;
         if let Some(source) = &provider.quota_source {
@@ -892,6 +893,16 @@ const PRICE_SOURCE_KINDS: [&str; 1] = ["models-dev"];
 pub fn parse_price_source(spec: &str) -> Option<(&str, &str)> {
     spec.split_once(':')
         .filter(|(kind, id)| PRICE_SOURCE_KINDS.contains(kind) && !id.is_empty())
+}
+
+/// A provider may not be named `reference`, so `reference/<name>` always means a built-in reference price (ADR 0040).
+fn validate_provider_name(name: &str) -> Result<(), ConfigError> {
+    if name == "reference" {
+        return Err(invalid(
+            "providers.reference: `reference` is reserved for the built-in reference prices (`baseline=reference/<name>`); name the provider something else",
+        ));
+    }
+    Ok(())
 }
 
 /// Headers must be valid HTTP and must not carry credentials: keys come from `api_key_env`.

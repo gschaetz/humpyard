@@ -1,18 +1,25 @@
 import type { Baseline, BaselineComparison, Config } from "./api/client";
 import { percent } from "./format";
 
-/** An endpoint the person may compare the traffic with: priced, and without tiers (`add-baseline-cost`). */
+/** Something the person may compare the traffic with: a priced endpoint of the configuration, or a built-in reference. */
 export interface Offered {
-  /** `provider/model`, as the statistics name an endpoint. */
+  /** `provider/model` as the statistics name an endpoint, or `reference/<name>`. */
   name: string;
   input: number;
   output: number;
+  /** A configured endpoint, or a built-in reference price (`add-reference-baselines`). */
+  kind: "endpoint" | "reference";
+  /** For a reference: what the model is, and the day its price was written. */
+  label?: string;
+  asOf?: string;
 }
 
 /**
- * The endpoints a baseline can be, from the effective configuration: every endpoint of every target that has a price
- * with no tiers, the first target that names an endpoint winning, the dearest output price first (a baseline is usually
- * the model you would otherwise have used for everything).
+ * What a baseline can be, from the effective configuration: every endpoint of every target that has a price with no
+ * tiers, the first target that names an endpoint winning, the dearest output price first (a baseline is usually the
+ * model you would otherwise have used for everything), then the gateway's built-in reference prices in the order it
+ * lists them. The first offered is therefore the dearest priced endpoint when there is one and the first reference when
+ * there is none.
  */
 export function offeredBaselines(config: Config): Offered[] {
   const seen = new Map<string, Offered>();
@@ -22,10 +29,26 @@ export function offeredBaselines(config: Config): Offered[] {
       const price = endpoint.price;
       if (seen.has(name) || price === null || price === undefined) continue;
       if ((price.tiers ?? []).length > 0) continue;
-      seen.set(name, { name, input: price.input, output: price.output });
+      seen.set(name, { name, input: price.input, output: price.output, kind: "endpoint" });
     }
   }
-  return [...seen.values()].sort((a, b) => b.output - a.output || a.name.localeCompare(b.name));
+  const endpoints = [...seen.values()].sort((a, b) => b.output - a.output || a.name.localeCompare(b.name));
+  const references: Offered[] = (config.references ?? []).map((r) => ({
+    name: r.name,
+    input: r.input_per_million_usd,
+    output: r.output_per_million_usd,
+    kind: "reference",
+    label: r.label,
+    asOf: r.as_of,
+  }));
+  return [...endpoints, ...references];
+}
+
+/** What an offered baseline is called in the list: a reference says so, with its label and date. */
+export function offeredLabel(o: Offered): string {
+  const prices = `${perMillion(o.input)} in, ${perMillion(o.output)} out`;
+  if (o.kind === "reference") return `${o.label ?? o.name}, built-in reference of ${o.asOf ?? "unknown date"} (${prices})`;
+  return `${o.name} (${prices})`;
 }
 
 /** The baseline the page uses: the one the fragment names when it is exactly an offered endpoint, otherwise none. */
@@ -64,7 +87,11 @@ export function describeBaseline(summary: BaselineComparison, baseline: Baseline
     return { headline: `No answered calls with known usage in this window, so there is nothing to price at ${baseline.endpoint}.`, notes };
   }
   const prices = `${perMillion(baseline.input_per_million_usd)} in, ${perMillion(baseline.output_per_million_usd)} out per million`;
-  const start = `At ${baseline.endpoint} (${prices}) this traffic would have cost ${money(summary.baseline_cost_usd)}. It cost ${money(summary.cost_usd)}`;
+  const what =
+    baseline.kind === "reference" && baseline.label !== undefined
+      ? `${baseline.label} (a built-in reference price written ${baseline.as_of ?? "on an unknown date"}; ${prices})`
+      : `${baseline.endpoint} (${prices})`;
+  const start = `At ${what} this traffic would have cost ${money(summary.baseline_cost_usd)}. It cost ${money(summary.cost_usd)}`;
   const share = summary.saved_ratio === null ? "" : ` (${percent(Math.abs(summary.saved_ratio))})`;
   if (summary.saved_usd > 0) return { headline: `${start}: ${money(summary.saved_usd)} less${share}.`, notes };
   if (summary.saved_usd < 0) return { headline: `${start}: ${money(-summary.saved_usd)} more than that${share}.`, notes };
