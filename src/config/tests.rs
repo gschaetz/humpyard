@@ -617,6 +617,18 @@ fn provider_drop_fields_load() {
 }
 
 #[test]
+fn a_provider_may_not_be_named_reference() {
+    let text = format!(
+        "{VALID}\n[providers.reference]\nbase_url = \"http://127.0.0.1:1/v1\"\napi_key_env = \"GROQ_KEY\"\n"
+    );
+    let message = err(&text);
+    assert!(
+        message.contains("reference") && message.contains("reserved"),
+        "{message}"
+    );
+}
+
+#[test]
 fn an_empty_drop_field_name_is_rejected() {
     let text = VALID.replacen(
         "api_key_env = \"GROQ_KEY\"",

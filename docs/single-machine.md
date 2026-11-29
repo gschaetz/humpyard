@@ -31,6 +31,11 @@ You can also run it with no key at all and add one in the page.
 
 *Twelve requests through a mock provider; the comparison is against a priced endpoint in the configuration.*
 
+A configuration written by `up` has no priced endpoint (its models are free), so the comparison is against a **built-in
+reference price**: a well-known paid model, labelled with the day its list price was written. It is an estimate of what the
+same tokens would have cost there, not a measurement and not a claim that model would have answered as well; choose
+*Compare with: None* to turn it off.
+
 Press Ctrl-C to stop. The gateway is stopped with `up`.
 
 ## Keys

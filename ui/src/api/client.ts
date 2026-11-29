@@ -9,6 +9,7 @@ export type Health = components["schemas"]["Health"];
 export type EndpointHealth = components["schemas"]["EndpointHealth"];
 export type Principal = components["schemas"]["Principal"];
 export type Baseline = components["schemas"]["Baseline"];
+export type ReferencePrice = components["schemas"]["ReferencePrice"];
 export type BaselineComparison = components["schemas"]["BaselineComparison"];
 
 /**
@@ -26,6 +27,8 @@ export interface Config {
       }[];
     }
   >;
+  /** The built-in reference prices a baseline may name. Absent on a gateway that predates them. */
+  references?: ReferencePrice[];
 }
 
 /** Why a call to the admin API did not produce data. `status` is 0 when the gateway could not be reached at all. */

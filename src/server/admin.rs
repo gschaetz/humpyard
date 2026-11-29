@@ -363,8 +363,28 @@ async fn config(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Respo
     let snap = state.snapshot();
     let mut view = super::config_view::config_value(&state, &snap).await;
     view["admin"] = admin_detail(&snap.config.admin);
+    view["references"] = reference_list();
     mark_revoked_keys(&state, &mut view);
     Json(view).into_response()
+}
+
+/// The built-in reference prices, the same whatever the configuration holds (ADR 0040).
+fn reference_list() -> serde_json::Value {
+    serde_json::Value::Array(
+        crate::pricing::REFERENCE_PRICES
+            .iter()
+            .map(|r| {
+                serde_json::json!({
+                    "name": r.name,
+                    "label": r.label,
+                    "input_per_million_usd": r.input,
+                    "cached_input_per_million_usd": r.cached_input,
+                    "output_per_million_usd": r.output,
+                    "as_of": r.as_of,
+                })
+            })
+            .collect(),
+    )
 }
 
 async fn health(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {

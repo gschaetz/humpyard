@@ -14,7 +14,10 @@ use super::heavy::{Busy, Surface};
 use super::{AppState, GatewayError, authenticate};
 use crate::config::Price;
 use crate::ledger::{GroupBy, GroupStats, StatsQuery, TokenTotals};
-use crate::pricing::{BaselineRefusal, baseline_price, linear_cost_micro_usd};
+use crate::pricing::{
+    BaselineRefusal, REFERENCE_PREFIX, ReferencePrice, baseline_price, linear_cost_micro_usd,
+    reference_price,
+};
 
 pub(super) const DEFAULT_WINDOW_MS: i64 = 24 * 3_600_000;
 /// The window when the decision retention is "forever".
@@ -130,10 +133,13 @@ async fn stats_answer(
     }
 }
 
-/// A baseline endpoint: what the same calls would have cost at its prices (`add-baseline-cost`).
+/// A baseline: what the same calls would have cost at the prices of a configured endpoint (`add-baseline-cost`) or of a
+/// built-in reference (`add-reference-baselines`, ADR 0040).
 struct Baseline {
     endpoint: String,
     price: Price,
+    /// Set when the baseline is a built-in reference, whose answer says where the price came from.
+    reference: Option<&'static ReferencePrice>,
 }
 
 /// What a baseline says about one group, or about the whole answer, in micro-USD.
@@ -162,6 +168,14 @@ impl Compared {
             "calls_left_out": self.left_out,
         })
     }
+}
+
+/// What a built-in reference's figure is, with its label and date filled in.
+fn reference_basis(r: &ReferencePrice) -> String {
+    format!(
+        "An estimate, not a measurement: the tokens these calls used, priced at a built-in reference price for {} (list prices written on {}; they change, so this may be out of date). It says nothing about whether that model would have answered as well, and another model counts tokens differently. Calls whose provider reported no usage are in neither cost.",
+        r.label, r.as_of
+    )
 }
 
 const BASELINE_BASIS: &str = "An estimate, not a measurement: the tokens these calls used, priced at this endpoint's prices from the configuration. It says nothing about whether this endpoint would have answered as well, and another model counts tokens differently. Calls whose provider reported no usage are in neither cost.";
@@ -196,17 +210,35 @@ impl Baseline {
         let p = &self.price;
         answer["baseline"] = json!({
             "endpoint": self.endpoint,
+            "kind": if self.reference.is_some() { "reference" } else { "endpoint" },
             "input_per_million_usd": p.input,
             "cached_input_per_million_usd": p.cached_input.unwrap_or(p.input),
             "output_per_million_usd": p.output,
-            "basis": BASELINE_BASIS,
+            "basis": self.reference.map_or_else(|| BASELINE_BASIS.to_string(), reference_basis),
         });
+        if let Some(r) = self.reference {
+            answer["baseline"]["label"] = json!(r.label);
+            answer["baseline"]["as_of"] = json!(r.as_of);
+        }
         answer["summary"] = sum.json();
     }
 }
 
 /// The baseline named `name` (`provider/model`), or the message of the 400 that refuses it.
 fn resolve_baseline(snap: &super::Snapshot, name: &str) -> Result<Baseline, String> {
+    // `reference/` is reserved: a configured provider cannot be called `reference`, so the prefix is never an endpoint.
+    if name.starts_with(REFERENCE_PREFIX) {
+        return reference_price(name).map_or_else(
+            || Err("`baseline` must be a built-in reference or an endpoint of the configuration; that is not a built-in reference".to_string()),
+            |r| {
+                Ok(Baseline {
+                    endpoint: name.to_string(),
+                    price: r.price(),
+                    reference: Some(r),
+                })
+            },
+        );
+    }
     let endpoints = snap
         .config
         .targets
@@ -217,6 +249,7 @@ fn resolve_baseline(snap: &super::Snapshot, name: &str) -> Result<Baseline, Stri
         Ok(price) => Ok(Baseline {
             endpoint: name.to_string(),
             price: price.clone(),
+            reference: None,
         }),
         Err(BaselineRefusal::Unknown) => Err(format!(
             "`baseline` must be an endpoint of the configuration, as `provider/model`; `{name}` is not one"

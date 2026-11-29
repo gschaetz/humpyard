@@ -131,7 +131,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "As `GET /v1/config`, plus an `admin` object listing each credential's id, scopes and expiry."
+                  "description": "As `GET /v1/config`, plus an `admin` object listing each credential's id, scopes and expiry, and `references`, the built-in reference prices a statistics `baseline` may name (ADR 0040).",
+                  "properties": {
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReferencePrice"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -642,7 +650,7 @@
             "name": "baseline",
             "in": "query",
             "required": false,
-            "description": "An endpoint of the configuration as `provider/model` that has an untiered price. The answer then also says what each group's answered calls would have cost at that endpoint's prices, what they cost, and the difference. Admin only: the client statistics refuse it. A name that is not such an endpoint is a 400 saying whether it is unknown, has no price or has a tiered price.",
+            "description": "Either an endpoint of the configuration as `provider/model` that has an untiered price, or a built-in reference as `reference/<name>` (listed under `references` by `GET /admin/v1/config`). The answer then also says what each group's answered calls would have cost at that baseline's prices, what they cost, and the difference. Admin only: the client statistics refuse it. A name that is neither is a 400 saying whether it is unknown, has no price or has a tiered price; a `reference/` name that is not built in is a 400 saying so.",
             "schema": {
               "type": "string"
             }
@@ -2255,9 +2263,10 @@
       },
       "Baseline": {
         "type": "object",
-        "description": "The baseline endpoint of a statistics answer and what the figures are. Present only when a baseline was asked for.",
+        "description": "The baseline of a statistics answer and what the figures are. Present only when a baseline was asked for.",
         "required": [
           "endpoint",
+          "kind",
           "input_per_million_usd",
           "cached_input_per_million_usd",
           "output_per_million_usd",
@@ -2266,6 +2275,14 @@
         "properties": {
           "endpoint": {
             "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "endpoint",
+              "reference"
+            ],
+            "description": "`endpoint` for a configured endpoint (the price is from the configuration), `reference` for a built-in reference."
           },
           "input_per_million_usd": {
             "type": "number"
@@ -2280,6 +2297,14 @@
           "basis": {
             "type": "string",
             "description": "A plain statement of what the figures are and are not."
+          },
+          "label": {
+            "type": "string",
+            "description": "For a reference: what the model is."
+          },
+          "as_of": {
+            "type": "string",
+            "description": "For a reference: the day its price was written, `YYYY-MM-DD`."
           }
         }
       },
@@ -2600,6 +2625,41 @@
                 "description": "99th percentile."
               }
             }
+          }
+        }
+      },
+      "ReferencePrice": {
+        "type": "object",
+        "description": "A built-in reference price, for the baseline comparison only (ADR 0040). It prices no request, budget, quota or ledger row.",
+        "required": [
+          "name",
+          "label",
+          "input_per_million_usd",
+          "cached_input_per_million_usd",
+          "output_per_million_usd",
+          "as_of"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "`reference/<name>`, the value of `baseline`."
+          },
+          "label": {
+            "type": "string",
+            "description": "What the model is, as shown to a person."
+          },
+          "input_per_million_usd": {
+            "type": "number"
+          },
+          "cached_input_per_million_usd": {
+            "type": "number"
+          },
+          "output_per_million_usd": {
+            "type": "number"
+          },
+          "as_of": {
+            "type": "string",
+            "description": "The day the price was written, `YYYY-MM-DD`. List prices change."
           }
         }
       }

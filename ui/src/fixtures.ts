@@ -95,10 +95,36 @@ export function config(
   return { targets };
 }
 
+/** The built-in references a gateway lists (`add-reference-baselines`), as the configuration read carries them. */
+export const REFERENCES: NonNullable<Config["references"]> = [
+  {
+    name: "reference/claude-sonnet",
+    label: "Claude Sonnet 5.5",
+    input_per_million_usd: 2,
+    cached_input_per_million_usd: 0.1,
+    output_per_million_usd: 10,
+    as_of: "2026-11-28",
+  },
+  {
+    name: "reference/claude-opus",
+    label: "Claude Opus 5.5",
+    input_per_million_usd: 4,
+    cached_input_per_million_usd: 0.2,
+    output_per_million_usd: 20,
+    as_of: "2026-11-28",
+  },
+];
+
+/** `base` as a gateway that lists the built-in references would send it. */
+export function withReferences(base: Config): Config {
+  return { ...base, references: REFERENCES };
+}
+
 /** A statistics answer that was asked for a baseline: the baseline, its summary and no change to the groups. */
 export function withBaseline(
   stats: Stats,
   over: { endpoint?: string; summary?: Partial<BaselineComparison> } = {},
+  reference?: { label: string; as_of: string },
 ): Stats & { baseline: Baseline; summary: BaselineComparison } {
   const summary: BaselineComparison = {
     baseline_cost_usd: 0.018,
@@ -113,10 +139,12 @@ export function withBaseline(
     ...stats,
     baseline: {
       endpoint: over.endpoint ?? "p/big",
+      kind: reference === undefined ? "endpoint" : "reference",
       input_per_million_usd: 3,
       cached_input_per_million_usd: 3,
       output_per_million_usd: 15,
       basis: "An estimate, not a measurement: the tokens these calls used, priced at this endpoint's prices.",
+      ...reference,
     },
     summary,
   };

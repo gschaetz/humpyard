@@ -423,15 +423,24 @@ export interface components {
             /** @description Answered calls in neither cost because the provider reported no usage. */
             calls_left_out: number;
         };
-        /** @description The baseline endpoint of a statistics answer and what the figures are. Present only when a baseline was asked for. */
+        /** @description The baseline of a statistics answer and what the figures are. Present only when a baseline was asked for. */
         Baseline: {
             endpoint: string;
+            /**
+             * @description `endpoint` for a configured endpoint (the price is from the configuration), `reference` for a built-in reference.
+             * @enum {string}
+             */
+            kind: "endpoint" | "reference";
             input_per_million_usd: number;
             /** @description The cached price, or the input price when the endpoint sets none. */
             cached_input_per_million_usd: number;
             output_per_million_usd: number;
             /** @description A plain statement of what the figures are and are not. */
             basis: string;
+            /** @description For a reference: what the model is. */
+            label?: string;
+            /** @description For a reference: the day its price was written, `YYYY-MM-DD`. */
+            as_of?: string;
         };
         ConfigPatchRequest: {
             /** @description The fingerprint of the configuration file the editor last read. */
@@ -524,6 +533,18 @@ export interface components {
                 p99: number | null;
             };
         };
+        /** @description A built-in reference price, for the baseline comparison only (ADR 0040). It prices no request, budget, quota or ledger row. */
+        ReferencePrice: {
+            /** @description `reference/<name>`, the value of `baseline`. */
+            name: string;
+            /** @description What the model is, as shown to a person. */
+            label: string;
+            input_per_million_usd: number;
+            cached_input_per_million_usd: number;
+            output_per_million_usd: number;
+            /** @description The day the price was written, `YYYY-MM-DD`. List prices change. */
+            as_of: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -608,7 +629,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        references?: components["schemas"]["ReferencePrice"][];
+                    };
                 };
             };
             /** @description Missing, unknown, expired or revoked credential. One shape for every reason. */
@@ -887,7 +910,7 @@ export interface operations {
                 route?: string;
                 /** @description Only this target. */
                 target?: string;
-                /** @description An endpoint of the configuration as `provider/model` that has an untiered price. The answer then also says what each group's answered calls would have cost at that endpoint's prices, what they cost, and the difference. Admin only: the client statistics refuse it. A name that is not such an endpoint is a 400 saying whether it is unknown, has no price or has a tiered price. */
+                /** @description Either an endpoint of the configuration as `provider/model` that has an untiered price, or a built-in reference as `reference/<name>` (listed under `references` by `GET /admin/v1/config`). The answer then also says what each group's answered calls would have cost at that baseline's prices, what they cost, and the difference. Admin only: the client statistics refuse it. A name that is neither is a 400 saying whether it is unknown, has no price or has a tiered price; a `reference/` name that is not built in is a 400 saying so. */
                 baseline?: string;
             };
             header?: never;

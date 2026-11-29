@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 import { ApiError, type Client } from "./api/client";
 import type { ConnectInfo, KeyStatus, LocalClient, TestResult } from "./api/local";
-import { bucket, config, group, health, series, stats, withBaseline } from "./fixtures";
+import { bucket, config, group, health, series, stats, withBaseline, withReferences } from "./fixtures";
 import { UpHome } from "./home";
 
 const SECRET = "gsk-this-must-never-appear-on-the-page";
@@ -194,7 +194,34 @@ describe("once a call has been answered", () => {
     expect(window.location.hash).not.toContain("baseline=");
   });
 
-  it("shows no strip when there is nothing priced to compare with", async () => {
+  it("compares with the first built-in reference when nothing in the configuration is priced", async () => {
+    const stat = vi.fn<Client["stats"]>().mockImplementation((query) =>
+      Promise.resolve(
+        query?.baseline === undefined
+          ? stats(group("fast"))
+          : withBaseline(stats(group("fast")), { endpoint: query.baseline }, { label: "Claude Sonnet 5.5", as_of: "2026-11-28" }),
+      ),
+    );
+    home(client({ stats: stat, config: () => Promise.resolve(withReferences(config({ name: "p/free", price: { input: 0, output: 0 } }))) }), local());
+    const strip = await screen.findByLabelText("What this traffic would have cost");
+    expect(strip.textContent).toContain("Claude Sonnet 5.5 (a built-in reference price written 2026-11-28");
+    expect(window.location.hash).toContain("baseline=reference%2Fclaude-sonnet");
+    // The person can still choose none, and it stays none.
+    fireEvent.change(screen.getByLabelText("Compare with"), { target: { value: "" } });
+    await waitFor(() => { expect(screen.queryByLabelText("What this traffic would have cost")).toBeNull(); });
+    expect(window.location.hash).not.toContain("baseline=");
+  });
+
+  it("still prefers a priced endpoint of the configuration to a built-in reference", async () => {
+    const stat = vi.fn<Client["stats"]>().mockImplementation((query) =>
+      Promise.resolve(query?.baseline === undefined ? stats(group("fast")) : withBaseline(stats(group("fast")), { endpoint: query.baseline })),
+    );
+    home(client({ stats: stat, config: () => Promise.resolve(withReferences(config({ name: "p/big", price: { input: 3, output: 15 } }))) }), local());
+    await screen.findByLabelText("What this traffic would have cost");
+    expect(window.location.hash).toContain("baseline=p%2Fbig");
+  });
+
+  it("shows no strip when nothing is priced and the gateway lists no references", async () => {
     home(client({ stats: traffic, config: () => Promise.resolve(config({ name: "p/free", price: null })) }), local());
     await screen.findByRole("table");
     expect(screen.queryByLabelText("What this traffic would have cost")).toBeNull();
