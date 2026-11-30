@@ -118,7 +118,7 @@ const MAX_TRIES: usize = 4;
 
 /// Ids that name something other than a chat model, matched on whole words of the id (or a longer word starting with
 /// one of the longer markers, as in `embedding`).
-const NON_CHAT_MARKERS: [&str; 15] = [
+const NON_CHAT_MARKERS: [&str; 16] = [
     "embed",
     "guard",
     "safety",
@@ -881,6 +881,7 @@ mod tests {
             entry("acme/embed-v2", None),
             entry("acme/text-embedding-3", None),
             entry("acme/guard-1b", None),
+            entry("acme/riva-translate-4b-instruct", None),
             entry("acme/model-vl-7b", None),
             entry("bad\"id", None),
             entry("new\nline", None),

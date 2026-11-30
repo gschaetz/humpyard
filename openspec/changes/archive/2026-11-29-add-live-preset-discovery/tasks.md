@@ -14,7 +14,7 @@
 ## 3. Docs and check
 
 - [x] 3.1 Update `docs/deployment.md` (init), `docs/single-machine.md` and `docs/providers.md` (what is chosen when the usual models are gone, and the ranking's limit). Verify: the strict docs build passes and the threat-model rows match what was built.
-- [x] 3.2 Run `cargo fmt`, clippy with `-D warnings`, the full tests and the UI checks, then a real run of `humpyard up` with a free-tier key whose preferred ids are absent. Verify: CI `check`, `docs`, `msrv`, `deny` and `coverage` pass on the PR and the run is noted in this file. Run: not done with a real free-tier key whose preferred ids are absent (the preferred ids are still listed today); the live-list path is exercised against a mock provider.
+- [x] 3.2 Run `cargo fmt`, clippy with `-D warnings`, the full tests and the UI checks, then a real run of `humpyard up` with a free-tier key whose preferred ids are absent. Verify: CI `check`, `docs`, `msrv`, `deny` and `coverage` pass on the PR and the run is noted in this file. Run: 2026-11-29 against real NVIDIA with the preferred ids removed locally: one candidate failed (404), the next two answered and were written, with the note and no key in the output. It chose a translation model for `fast`, so `translate` became a non-chat marker. OpenRouter with a ZDR account lists no free models: no tries and the existing hint.
 
 ## Workflow follow-up
 
