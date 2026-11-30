@@ -6,7 +6,7 @@ export interface Refreshed<T> {
   failure: Failure | null;
   loading: boolean;
   /** Reads again now and starts the period over. */
-  refreshNow(): void;
+  refreshNow: () => void;
 }
 
 /**

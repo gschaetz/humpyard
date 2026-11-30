@@ -9,7 +9,6 @@ import {
   parseDecisions,
   serialiseDecisions,
   type DecisionsQuery,
-  type Since,
   type Zone,
 } from "./decisions-query";
 import { clock } from "./format";
@@ -26,6 +25,11 @@ function show(value: unknown): string {
   if (typeof value === "string" && value !== "") return value;
   if (typeof value === "number") return value.toString();
   return DASH;
+}
+
+/** Who served a decision; the contract requires it, and a missing field reads as a dash. */
+function served(d: Decision): Record<string, unknown> {
+  return d.served;
 }
 
 /** The query in the URL fragment, and a way to change it. Nothing else is kept anywhere. */
@@ -110,7 +114,7 @@ function Row(props: { decision: Decision; query: DecisionsQuery }) {
       <td data-label="Key">{show(d.key)}</td>
       <td data-label="Outcome">{show(d.outcome)}</td>
       <td data-label="Status">{show(d.status)}</td>
-      <td data-label="Served by">{show(d.served?.target)}</td>
+      <td data-label="Served by">{show(served(d).target)}</td>
       <td><a href={href(query, { request: d.request_id })}>Open</a></td>
     </tr>
   );
@@ -151,10 +155,10 @@ function Detail(props: { decision: Decision; query: DecisionsQuery }) {
         {d.owner !== null && d.owner !== undefined ? ` · owner ${d.owner}` : ""}
       </p>
       <p>
-        <strong>{show(d.outcome)}</strong> ({show(d.status)}), served by {show(d.served?.target)} on {show(d.served?.provider)}
+        <strong>{show(d.outcome)}</strong> ({show(d.status)}), served by {show(served(d).target)} on {show(served(d).provider)}
       </p>
       <h4>Attempts</h4>
-      {(d.attempts as Record<string, unknown>[]).length === 0 ? <p class="muted">No attempt was made.</p> : <Attempts attempts={d.attempts as Record<string, unknown>[]} />}
+      {d.attempts.length === 0 ? <p class="muted">No attempt was made.</p> : <Attempts attempts={d.attempts} />}
       {facts.length > 0 && <p class="muted">Request: {facts.join(" · ")}</p>}
       {signals.length > 0 && <p class="muted">Signals on the answer: {signals.join(", ")}</p>}
     </article>
@@ -180,7 +184,7 @@ export function DecisionsView(props: { client: Client; onRefused: () => void; up
   const read = useRefreshed<Read>(
     async (signal) => {
       try {
-        const since = SINCE_MS[query.since as Since];
+        const since = SINCE_MS[query.since];
         const rows = await client.decisions(
           query.request !== ""
             ? { requestId: query.request, limit: 1 }
