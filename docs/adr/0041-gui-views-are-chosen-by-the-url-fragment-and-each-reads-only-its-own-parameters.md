@@ -1,6 +1,6 @@
 # 0041. The GUI's views are chosen by the URL fragment and each reads only its own parameters
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-29
 - Supersedes: none
 - Change: `openspec/changes/add-ui-decisions-and-quota-views`
