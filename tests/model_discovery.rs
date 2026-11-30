@@ -598,3 +598,29 @@ async fn a_provider_that_opts_out_is_left_out_and_its_targets_go_at_the_next_syn
     assert_eq!(out.code, 2, "{}{}", out.stdout, out.stderr);
     assert!(out.stderr.contains("enabled"), "{}", out.stderr);
 }
+
+#[test]
+fn the_catalogue_keeps_the_context_length_where_it_is_stated_and_ignores_the_rest() {
+    use humpyard::discover::{CatalogueEntry, parse_provider_catalogue};
+    let entry = |id: &str, context_length| CatalogueEntry {
+        id: id.into(),
+        context_length,
+    };
+    let openrouter =
+        r#"{"data":[{"id":"a:free","context_length":131072,"pricing":{"x":1}},{"id":"b"}]}"#;
+    assert_eq!(
+        parse_provider_catalogue(openrouter).unwrap(),
+        vec![entry("a:free", Some(131_072)), entry("b", None)]
+    );
+    let ids_only = r#"["x","y"]"#;
+    assert_eq!(
+        parse_provider_catalogue(ids_only).unwrap(),
+        vec![entry("x", None), entry("y", None)]
+    );
+    let odd = r#"{"data":[{"id":"c","context_length":"big"},{"id":"d","context_length":-5},{"id":7},{"nothing":1}]}"#;
+    assert_eq!(
+        parse_provider_catalogue(odd).unwrap(),
+        vec![entry("c", None), entry("d", None)]
+    );
+    assert!(parse_provider_catalogue("not json").is_err());
+}

@@ -18,7 +18,8 @@ You can also run it with no key at all and add one in the page.
    provider (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`, or one you name with
    `--custom NAME,BASE_URL,KEY_ENV,MODEL`), checks each provider's models live, and writes the same loopback-only file as
    [`humpyard init`](deployment.md#first-config-humpyard-init), with a `fast` and a `deep` target. It never overwrites a
-   file you have.
+   file you have. When none of a provider's usual models is listed any more, it chooses from the models the provider does
+   list (see [when the usual models are gone](providers.md#when-the-usual-models-are-gone)).
 2. **The gateway** starts as a child process on `127.0.0.1:8080`, and **the GUI** on `127.0.0.1:8787`. The gateway serves no web
    page; `up` serves the page. If an address is taken, `up` starts nothing and says which flag to change
    (`--listen`, `--ui-listen`).
