@@ -383,8 +383,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "description": "As `GET /v1/quota`."
+                  "$ref": "#/components/schemas/Quota"
                 }
               }
             }
@@ -2660,6 +2659,110 @@
           "as_of": {
             "type": "string",
             "description": "The day the price was written, `YYYY-MM-DD`. List prices change."
+          }
+        }
+      },
+      "QuotaWindow": {
+        "type": "object",
+        "description": "One usage window of a provider's plan.",
+        "required": [
+          "name",
+          "percent",
+          "status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The provider's own name for the window, such as `rolling`, `weekly` or `monthly`."
+          },
+          "percent": {
+            "type": "number",
+            "description": "Percent of the window used."
+          },
+          "status": {
+            "type": "string",
+            "description": "The provider's own status text."
+          },
+          "resets_at": {
+            "type": "string",
+            "nullable": true,
+            "description": "When the window resets, as the provider wrote it."
+          },
+          "clamped": {
+            "type": "boolean",
+            "description": "True when the provider's figure was outside 0 to 100 and was clamped."
+          }
+        }
+      },
+      "QuotaProvider": {
+        "type": "object",
+        "description": "The quota state of one provider that names a `quota_source`: fresh windows, or why they are unknown.",
+        "required": [
+          "source",
+          "state"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "fresh",
+              "unknown"
+            ]
+          },
+          "fetched_at_ms": {
+            "type": "integer",
+            "description": "When the snapshot was read, in epoch milliseconds. Fresh only."
+          },
+          "age_secs": {
+            "type": "integer",
+            "description": "How old the snapshot is. Fresh only."
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaWindow"
+            },
+            "description": "Fresh only."
+          },
+          "last_error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the latest poll failed, when it did and the snapshot is still within the staleness limit."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the data is unknown. Unknown only."
+          }
+        }
+      },
+      "Quota": {
+        "type": "object",
+        "description": "The latest usage windows of every provider that names a quota source, as `GET /v1/quota` returns them.",
+        "required": [
+          "object",
+          "providers"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "quota"
+            ]
+          },
+          "poll_secs": {
+            "type": "integer"
+          },
+          "stale_secs": {
+            "type": "integer"
+          },
+          "providers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuotaProvider"
+            }
           }
         }
       }

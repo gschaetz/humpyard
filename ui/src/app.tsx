@@ -3,11 +3,14 @@ import { ApiError, createClient, type Client, type Principal } from "./api/clien
 import { createLocalClient, type ConnectInfo, type LocalClient } from "./api/local";
 import { clearCredential, loadCredential } from "./api/session";
 import { contractNotice } from "./api/version";
+import { DecisionsView } from "./decisions-view";
 import { UpHome } from "./home";
 import { takeTokenFromLocation } from "./link-token";
 import { QueryView } from "./query-view";
+import { QuotaView } from "./quota-view";
 import { SignIn } from "./signin";
 import { TokenEntry } from "./token";
+import { VIEWS, VIEW_LABELS, useView } from "./views";
 
 type Phase =
   | { kind: "checking" }
@@ -30,6 +33,7 @@ export function App(props: { client?: Client; local?: LocalClient }) {
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [view, openView] = useView();
 
   useEffect(() => {
     let current = true;
@@ -143,8 +147,25 @@ export function App(props: { client?: Client; local?: LocalClient }) {
             <button type="button" onClick={signOut}>Sign out</button>
           </header>
           {notice !== null && <p role="status" class="notice">{notice}</p>}
+          <nav class="views" aria-label="Views">
+            {VIEWS.map((name) => (
+              <button
+                key={name}
+                type="button"
+                class={name === view ? "view-tab current" : "view-tab"}
+                aria-current={name === view ? "page" : undefined}
+                onClick={() => { openView(name); }}
+              >
+                {VIEW_LABELS[name]}
+              </button>
+            ))}
+          </nav>
           <main>
-            {phase.up === null ? (
+            {view === "decisions" ? (
+              <DecisionsView client={client} onRefused={refused} up={phase.up !== null} />
+            ) : view === "quota" ? (
+              <QuotaView client={client} onRefused={refused} />
+            ) : phase.up === null ? (
               <QueryView client={client} onRefused={refused} />
             ) : (
               <UpHome client={client} local={local} info={phase.up} onRefused={refused} onChanged={refused} />

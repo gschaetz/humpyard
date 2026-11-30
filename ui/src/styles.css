@@ -140,3 +140,24 @@ tr.detail dd { margin: 0 0 0.3rem; }
 .choices label { display: flex; align-items: center; gap: 0.35rem; }
 details > summary { cursor: pointer; padding: 0.4rem 0; }
 @media (max-width: 480px) { .settings { font-size: 12px; } }
+
+/* Views: the tab strip, the quota windows and the decision list and detail (ADR 0041). */
+.views { display: flex; gap: 0.4rem; padding: 0.4rem 16px 0; flex-wrap: wrap; }
+.view-tab.current { font-weight: 600; border-bottom: 2px solid currentColor; }
+.windows { list-style: none; margin: 0.25rem 0; padding: 0; display: grid; gap: 0.5rem; }
+.windows li { display: grid; grid-template-columns: 6rem minmax(6rem, 14rem) 5rem 1fr; gap: 0.5rem; align-items: center; }
+.windows progress { width: 100%; }
+.quota-provider h3 { margin: 1rem 0 0.25rem; }
+.decisions-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.decisions-table td, .decisions-table th { text-align: left; padding: 0.25rem 0.5rem; }
+.attempts { padding-left: 1.25rem; display: grid; gap: 0.5rem; }
+.attempt-message { overflow-wrap: anywhere; white-space: pre-wrap; }
+.decision-detail { max-width: 46rem; overflow-wrap: anywhere; }
+@media (max-width: 40rem) {
+  .windows li { grid-template-columns: 1fr; gap: 0.15rem; }
+  .decisions-table thead { display: none; }
+  .decisions-table, .decisions-table tbody, .decisions-table tr, .decisions-table td { display: block; }
+  .decisions-table tr { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
+  .decisions-table td { padding: 0.1rem 0; }
+  .decisions-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+}

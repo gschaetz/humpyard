@@ -13,6 +13,8 @@ function client(over: Partial<Client> = {}): Client {
     stats: () => Promise.resolve(stats(group("fast"))),
     series: () => Promise.resolve(series({ fast: [bucket(0), bucket(1), bucket(2)] })),
     config: () => Promise.resolve({ targets: {} }),
+    quota: () => Promise.reject(new Error("not used")),
+    decisions: () => Promise.reject(new Error("not used")),
     health: () => Promise.resolve(health({ name: "fast", states: ["healthy"], latency: 350 })),
     exchangeToken: () => Promise.reject(new Error("not used")),
     ...over,

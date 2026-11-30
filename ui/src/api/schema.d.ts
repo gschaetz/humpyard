@@ -545,6 +545,45 @@ export interface components {
             /** @description The day the price was written, `YYYY-MM-DD`. List prices change. */
             as_of: string;
         };
+        /** @description One usage window of a provider's plan. */
+        QuotaWindow: {
+            /** @description The provider's own name for the window, such as `rolling`, `weekly` or `monthly`. */
+            name: string;
+            /** @description Percent of the window used. */
+            percent: number;
+            /** @description The provider's own status text. */
+            status: string;
+            /** @description When the window resets, as the provider wrote it. */
+            resets_at?: string | null;
+            /** @description True when the provider's figure was outside 0 to 100 and was clamped. */
+            clamped?: boolean;
+        };
+        /** @description The quota state of one provider that names a `quota_source`: fresh windows, or why they are unknown. */
+        QuotaProvider: {
+            source: string;
+            /** @enum {string} */
+            state: "fresh" | "unknown";
+            /** @description When the snapshot was read, in epoch milliseconds. Fresh only. */
+            fetched_at_ms?: number;
+            /** @description How old the snapshot is. Fresh only. */
+            age_secs?: number;
+            /** @description Fresh only. */
+            windows?: components["schemas"]["QuotaWindow"][];
+            /** @description Why the latest poll failed, when it did and the snapshot is still within the staleness limit. */
+            last_error?: string | null;
+            /** @description Why the data is unknown. Unknown only. */
+            reason?: string;
+        };
+        /** @description The latest usage windows of every provider that names a quota source, as `GET /v1/quota` returns them. */
+        Quota: {
+            /** @enum {string} */
+            object: "quota";
+            poll_secs?: number;
+            stale_secs?: number;
+            providers: {
+                [key: string]: components["schemas"]["QuotaProvider"];
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -797,7 +836,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["Quota"];
                 };
             };
             /** @description Missing, unknown, expired or revoked credential. One shape for every reason. */

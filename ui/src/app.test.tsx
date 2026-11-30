@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 import { ApiError, type Client } from "./api/client";
 import { clearCredential } from "./api/session";
@@ -13,6 +13,8 @@ function fake(overrides: Partial<Client> = {}): Client {
     stats: () => Promise.reject(new Error("not used")),
     series: () => Promise.reject(new Error("not used")),
     config: () => Promise.resolve({ targets: {} }),
+    quota: () => Promise.reject(new Error("not used")),
+    decisions: () => Promise.reject(new Error("not used")),
     health: () => Promise.reject(new Error("not used")),
     exchangeToken: () => Promise.reject(new Error("not used")),
     ...overrides,
@@ -140,5 +142,47 @@ describe("the shell", () => {
     expect(await screen.findByLabelText("Access token")).toBeTruthy();
     expect(window.location.href).not.toContain("stale");
     window.history.replaceState(null, "", "/");
+  });
+});
+
+describe("the views", () => {
+  beforeEach(() => { window.history.replaceState(null, "", "#"); });
+
+  it("opens the Models view without a view in the link, and the tabs switch views through the fragment", async () => {
+    const decisions = vi.fn<Client["decisions"]>().mockResolvedValue([]);
+    const quota = vi.fn<Client["quota"]>().mockResolvedValue({ object: "quota", providers: {} });
+    render(<App client={fake({ decisions, quota })} />);
+    expect(await screen.findByText("gary")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Models" }).getAttribute("aria-current")).toBe("page");
+    expect(decisions).not.toHaveBeenCalled();
+    expect(quota).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Quota" }));
+    expect(await screen.findByText(/No provider names a quota source/)).toBeTruthy();
+    expect(window.location.hash).toBe("#view=quota");
+    expect(decisions).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Decisions" }));
+    await waitFor(() => { expect(decisions).toHaveBeenCalled(); });
+    expect(window.location.hash).toContain("view=decisions");
+  });
+
+  it("opens the view a link names, and Models for an unknown one", async () => {
+    window.history.replaceState(null, "", "#view=quota");
+    const quota = vi.fn<Client["quota"]>().mockResolvedValue({ object: "quota", providers: {} });
+    const decisions = vi.fn<Client["decisions"]>().mockResolvedValue([]);
+    render(<App client={fake({ quota, decisions })} />);
+    expect(await screen.findByText(/No provider names a quota source/)).toBeTruthy();
+    expect(decisions).not.toHaveBeenCalled();
+    cleanup();
+    window.history.replaceState(null, "", "#view=nonsense");
+    render(<App client={fake({ quota, decisions })} />);
+    expect((await screen.findByRole("button", { name: "Models" })).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("has no tabs on the sign-in screen", async () => {
+    render(<App client={fake({ whoami: () => Promise.reject(new ApiError(401, null, "no")) })} />);
+    await waitFor(() => { expect(screen.queryByText("Connecting…")).toBeNull(); });
+    expect(screen.queryByRole("button", { name: "Quota" })).toBeNull();
   });
 });
