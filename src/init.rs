@@ -134,6 +134,7 @@ const NON_CHAT_MARKERS: [&str; 16] = [
     "video",
     "clip",
     "parse",
+    "translate",
 ];
 
 /// Families that break ties between otherwise equal candidates; the order is only a convenience.
