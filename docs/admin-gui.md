@@ -7,7 +7,9 @@ nothing else to install.
 
 The first screen is the **query view**: a query bar, a chart of one metric over time (or as a ranking), and a table
 of the groups it covers, drawn from `GET /admin/v1/stats`, `GET /admin/v1/stats/series` and `GET /admin/v1/health`. It
-only reads. More views follow as separate changes ([ADR 0032](adr/0032-the-admin-gui-runs-as-its-own-process-from-the-same-binary.md),
+only reads. Two more views sit beside it, **Decisions** and **Quota** (below), chosen by tabs and by a `view` parameter in the
+address, so a view can be bookmarked ([ADR 0041](adr/0041-gui-views-are-chosen-by-the-url-fragment-and-each-reads-only-its-own-parameters.md)).
+More views follow as separate changes ([ADR 0032](adr/0032-the-admin-gui-runs-as-its-own-process-from-the-same-binary.md),
 [ADR 0035](adr/0035-the-admin-apis-time-series-are-read-from-the-decision-log-at-query-time.md)).
 
 ## Under `humpyard up`: the first-run screens
@@ -109,6 +111,33 @@ seconds old.
 **An older gateway.** `humpyard ui` can run at a different version from its gateway. A gateway without the series
 endpoint answers 404; the page then shows the table and a note that the gateway cannot draw a series, with the
 version warning as before.
+
+## The Decisions view
+
+`#view=decisions` lists the newest decisions of **every key** from `GET /admin/v1/decisions`: when, route, key, outcome,
+status and the target that served it. Each row opens (`#view=decisions&request=<id>`) to show every attempt in order (target,
+provider, model, class, outcome, milliseconds), the provider's scrubbed failure message for each failed attempt, the request
+facts (stream, estimated prompt tokens, tools, images), and the quality signals set on the answer. It is routing facts only: a
+decision never holds a prompt or a response, and the page offers no way to fetch, copy or export content.
+
+The filters are route (from the configuration), outcome, key, and time (the last hour, day or week). They are sent to the
+gateway, which filters before it limits, so a filter is never applied to a list the page holds. The list asks for 50 rows and
+**Show more** goes to 200 and then 500, the most the gateway returns; the filters reach older decisions. The filters, the
+opened decision and the time zone are in the address (`route`, `outcome`, `key`, `since`, `request`, `limit`, `zone`); each is
+read against a fixed list or a pattern of letters, digits and `. _ : -`, and a value that does not match is dropped.
+
+A gateway with no ledger keeps no decision log and answers 404; the view says so instead of showing an empty list. Under
+`humpyard up` there is always a ledger, so an empty list means nothing has gone through yet. The list refreshes once a minute
+while the page is visible; an opened decision does not move under you.
+
+## The Quota view
+
+`#view=quota` shows, for each provider that names a `quota_source`, each usage window's percent used (a bar and a number), the
+provider's status text, when it resets, and how old the reading is, from `GET /admin/v1/quota`. A reading the gateway could
+not take is shown as unknown with the reason, never as a number; a percent the gateway clamped is marked; and the latest poll
+error is shown beside a fresh reading. With no quota source the view says how to add one ([Provider quota](routing.md#provider-quota)).
+
+Both views need only a `read` credential, use the same refresh rules as the query view, and fit a phone width.
 
 ## Run it
 
@@ -261,6 +290,22 @@ The threat model of `add-gui-query-view` was checked against what was built; eac
 | The chart weakens the policy | classes and attributes only; `check-dist` in the `ui` job; the header test in `tests/ui.rs` |
 | Open or many tabs refresh forever and load the gateway | `refresh.ts` tests with fake timers for each rule; the series and the statistics asked one after the other because the gate allows one heavy read at a time (a test fails if they overlap) |
 | Stale numbers look current; a refused credential is retried forever | out-of-date marking with the time, late answers dropped, refresh stops on 401 or 403 (`refresh.test.ts`, `query-view.test.tsx`) |
+
+### The Decisions and Quota views
+
+The threat model of `add-ui-decisions-and-quota-views` was checked against what was built; each row is held by a test:
+
+| Threat | Mitigation | Test |
+|---|---|---|
+| A crafted link injects text or markup through a filter, a request id or the view name | every value is read against a fixed list or a pattern and dropped otherwise; strings are rendered as text | `decisions-query.test.ts`, `views.test.ts`, `decisions-view.test.tsx` (hostile values; markup in a message) |
+| A provider's error text carries script or a lure | rendered as text; the gateway scrubs and clips it | `decisions-view.test.tsx`, `quota-view.test.tsx` |
+| Content leaves the page | the API has none and only documented fields are rendered; no copy or export | `decisions-view.test.tsx` (`shows only documented fields`) |
+| A link for one view changes another | each view reads only its own parameters | `views.test.ts`, `app.test.tsx` |
+| The credential reaches the address | it stays in memory; nothing in these views reads it | `decisions-query.test.ts` (`never holds a credential`) |
+| A `read` credential does more than read | the views make `GET` reads only; the scope check stays on the server | the client has no write call for them |
+| Many tabs refresh a heavy read | the same rules as the query view, a cap of 500 rows, an opened decision does not refresh | `use-refreshed.ts` over `refresh.ts`; `decisions-view.test.tsx` |
+| A gateway with no ledger looks like "nothing happened" | a 404 is shown as "no decision log" | `decisions-view.test.tsx` |
+| The filter list falls behind the gateway's outcomes | a test fails when an outcome in `src/error.rs` is missing from the list | `tests/ui_outcomes.rs` |
 
 **Not closed:** the admin API has no per-credential rate limit, so a stolen or shared `read` credential can read as fast
 as it likes (bounded cost per call only), and many visible pages add up on the gateway. It is recorded as a gap in the

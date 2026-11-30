@@ -38,8 +38,8 @@ durable commitment, recorded as ADR 0041.
 
 **2. The filters go to the API; the page never filters a list it holds.** The API filters before it limits, so a filter on a
 fetched list would hide rows that the limit cut off. Route choices come from the configuration the page already reads
-(`/admin/v1/config`); outcome from a fixed list of the outcomes the gateway writes (`ok`, `error`, `cancelled`,
-`rate_limited`, `forbidden`), with other values still shown in rows; key is a text box limited to a conservative pattern
+(`/admin/v1/config`); outcome from a fixed list of the outcomes the gateway writes (`ok`, `cancelled` and the error class names in
+`src/error.rs`), kept in step by a test, with other values still shown in rows; key is a text box limited to a conservative pattern
 (letters, digits, `. _ : -`, at most 64 characters, as the key ids the gateway accepts); time is the last hour, day or week,
 turned into `since_ms` when the request is made.
 

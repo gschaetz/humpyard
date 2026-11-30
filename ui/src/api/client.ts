@@ -11,6 +11,10 @@ export type Principal = components["schemas"]["Principal"];
 export type Baseline = components["schemas"]["Baseline"];
 export type ReferencePrice = components["schemas"]["ReferencePrice"];
 export type BaselineComparison = components["schemas"]["BaselineComparison"];
+export type Quota = components["schemas"]["Quota"];
+export type QuotaProvider = components["schemas"]["QuotaProvider"];
+export type QuotaWindow = components["schemas"]["QuotaWindow"];
+export type Decision = components["schemas"]["Decision"];
 
 /**
  * The parts of the effective configuration the page reads: each target's endpoints and their prices. The rest of the
@@ -29,6 +33,18 @@ export interface Config {
   >;
   /** The built-in reference prices a baseline may name. Absent on a gateway that predates them. */
   references?: ReferencePrice[];
+  /** The configured routes, by name; the decision list's route filter offers these. Absent on a gateway that predates it. */
+  routes?: Record<string, unknown>;
+}
+
+/** What the decision list is asked for; every field is a filter the gateway applies before it limits. */
+export interface DecisionsRequest {
+  key?: string;
+  route?: string;
+  outcome?: string;
+  requestId?: string;
+  sinceMs?: number;
+  limit?: number;
 }
 
 /** Why a call to the admin API did not produce data. `status` is 0 when the gateway could not be reached at all. */
@@ -85,6 +101,10 @@ export interface Client {
   health(options?: Options): Promise<Health>;
   /** The effective configuration, of which the page reads the targets' endpoints and prices. */
   config(options?: Options): Promise<Config>;
+  /** Each provider's usage windows, or why they are unknown. */
+  quota(options?: Options): Promise<Quota>;
+  /** The newest decisions of every key, filtered by the gateway. A 404 means the gateway keeps no decision log. */
+  decisions(request?: DecisionsRequest, options?: Options): Promise<Decision[]>;
   /**
    * Exchanges the access token `humpyard ui --credential-env` printed at start for a session cookie (the only call
    * outside `/admin/v1`). The token goes in the body, never in a URL.
@@ -175,6 +195,22 @@ export function createClient(
     },
     health: (options) => getJson<Health>("/admin/v1/health", undefined, options),
     config: (options) => getJson<Config>("/admin/v1/config", undefined, options),
+    quota: (options) => getJson<Quota>("/admin/v1/quota", undefined, options),
+    decisions: async (request = {}, options) => {
+      const list = await getJson<{ data: Decision[] }>(
+        "/admin/v1/decisions",
+        {
+          key: request.key,
+          route: request.route,
+          outcome: request.outcome,
+          request_id: request.requestId,
+          since_ms: request.sinceMs?.toString(),
+          limit: request.limit?.toString(),
+        },
+        options,
+      );
+      return list.data;
+    },
     exchangeToken: async (token) => {
       let response: Response;
       try {

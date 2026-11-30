@@ -39,6 +39,12 @@ same tokens would have cost there, not a measurement and not a claim that model 
 
 Press Ctrl-C to stop. The gateway is stopped with `up`.
 
+## What the page shows
+
+Three views, chosen by the tabs at the top: **Models** (the first-run home and the savings comparison), **Decisions** (why each
+request went where it did, with the failed attempts) and **Quota** (each provider's usage windows, where it names a quota
+source). See [the admin GUI](admin-gui.md#the-decisions-view).
+
 ## Keys
 
 A key can come from three places, and the page says which one each provider is using:
