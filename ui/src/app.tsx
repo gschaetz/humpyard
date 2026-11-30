@@ -34,16 +34,25 @@ export function App(props: { client?: Client; local?: LocalClient }) {
   useEffect(() => {
     let current = true;
     setPhase({ kind: "checking" });
-    client
-      .whoami()
-      .then(async (principal) => {
+    // Under `humpyard up` ask first whether a gateway is running: with no key there is none, and the admin call below
+    // would fail (and the browser would log it) when the answer is already known. Anywhere else this is `null`.
+    local
+      .connect()
+      .then((up) => {
+        if (up !== null && !up.gateway_running) {
+          if (current) setPhase({ kind: "setup", up });
+          return null;
+        }
+        return client.whoami().then((principal) => ({ principal, up }));
+      })
+      .then(async (found) => {
+        if (found === null) return;
+        const { principal, up } = found;
         // A version we cannot read is reported, not fatal: the data below is still worth showing.
         const gateway = await client.contractVersion().then(
           (version) => contractNotice(version),
           () => "This gateway's admin API version could not be read.",
         );
-        // Under `humpyard up` there is more to show; anywhere else this is `null` and the page is as it was.
-        const up = await local.connect();
         if (!current) return;
         setNotice(gateway);
         setPhase({ kind: "ready", principal, up });

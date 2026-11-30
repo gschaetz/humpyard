@@ -236,6 +236,14 @@ describe("the shell", () => {
     expect(await screen.findByText("Add a key to start the gateway")).toBeTruthy();
   });
 
+  it("does not ask the admin API when humpyard up says no gateway is running", async () => {
+    const whoami = vi.fn<Client["whoami"]>().mockRejectedValue(new ApiError(502, "ui_upstream_unreachable", "no gateway"));
+    const l = local({ connect: () => Promise.resolve(info({ gateway_running: false })) });
+    render(<App client={client({ whoami })} local={l} />);
+    expect(await screen.findByText("Add a key to start the gateway")).toBeTruthy();
+    expect(whoami).not.toHaveBeenCalled();
+  });
+
   it("is the page it was under humpyard ui: one probe, no first-run screens", async () => {
     const connect = vi.fn<LocalClient["connect"]>().mockResolvedValue(null);
     render(<App client={client()} local={local({ connect })} />);
