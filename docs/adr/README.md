@@ -54,7 +54,7 @@ numbers are monotonic and never reused. Start from [template.md](template.md).
 | [0038](0038-an-endpoint-default-fills-what-a-client-leaves-out-and-never-replaces-what-it-sent.md) | An endpoint default fills what a client leaves out and never replaces what it sent (accepted) |
 | [0039](0039-a-local-key-file-is-read-only-by-up-and-never-shown-again.md) | A local key file is read only by `humpyard up` and never shown again (accepted) |
 | [0040](0040-built-in-reference-prices-are-read-only-by-the-baseline-comparison.md) | Built-in reference prices are read only by the baseline comparison (accepted) |
-| [0041](0041-gui-views-are-chosen-by-the-url-fragment-and-each-reads-only-its-own-parameters.md) | The GUI's views are chosen by the URL fragment and each reads only its own parameters (proposed) |
+| [0041](0041-gui-views-are-chosen-by-the-url-fragment-and-each-reads-only-its-own-parameters.md) | The GUI's views are chosen by the URL fragment and each reads only its own parameters (accepted) |
 
 How decisions relate to enforcement: invariants that must hold mechanically are listed in
 [../invariants.md](../invariants.md) and checked by tests and CI.
