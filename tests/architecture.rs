@@ -1358,3 +1358,94 @@ fn the_attribution_code_may_name_an_actor_and_other_words_are_not_mistaken_for_o
     assert!(names_an_actor("GroupBy::Actor => x,"));
     assert!(names_an_actor("let o = ActorKind::Human;"));
 }
+
+/// Production code of every file under `src/`, keyed by its path relative to `src/` (ADR 0025).
+fn production_sources() -> Vec<(String, String)> {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    rust_files(&src)
+        .into_iter()
+        .map(|path| {
+            let relative = path
+                .strip_prefix(&src)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            (
+                relative,
+                production_code(&fs::read_to_string(&path).unwrap()),
+            )
+        })
+        .collect()
+}
+
+/// Files in `sources` outside `allowed` whose code contains any of `needles`.
+fn outside<'a>(
+    sources: &'a [(String, String)],
+    allowed: &[&str],
+    needles: &[&str],
+) -> Vec<&'a str> {
+    sources
+        .iter()
+        .filter(|(relative, code)| {
+            !allowed.contains(&relative.as_str()) && needles.iter().any(|n| code.contains(n))
+        })
+        .map(|(relative, _)| relative.as_str())
+        .collect()
+}
+
+/// ADR 0025: the running configuration changes in exactly two ways, a reload of the file (`server`) and an
+/// expiring override (the override store). Nothing else swaps the snapshot, and the config file is never
+/// written by the modules that build patches.
+#[test]
+fn only_a_reload_swaps_the_configuration_snapshot() {
+    let sources = production_sources();
+    assert_eq!(
+        outside(&sources, &["server.rs"], &["snapshot.write()"]),
+        Vec::<&str>::new(),
+        "only the reload path in `src/server.rs` may replace the configuration snapshot (ADR 0025)"
+    );
+    // The guard sees the one place that does.
+    assert!(
+        sources
+            .iter()
+            .any(|(r, c)| r == "server.rs" && c.contains("snapshot.write()")),
+        "the reload swap moved: update this test and ADR 0025's guard"
+    );
+}
+
+#[test]
+fn only_the_override_store_and_its_endpoints_hold_the_override_store() {
+    let sources = production_sources();
+    let allowed = [
+        "overrides.rs",
+        "server.rs",
+        "server/admin.rs",
+        "server/overrides.rs",
+    ];
+    assert_eq!(
+        outside(&sources, &allowed, &["OverrideStore"]),
+        Vec::<&str>::new(),
+        "only these files may hold the override store, the one runtime way to steer routing (ADR 0025)"
+    );
+}
+
+/// Patch generation proposes a change and never applies it: the modules that build a patch do not write files.
+/// The optional direct write (`[admin] allow_config_writes`) belongs in its own file and is listed here.
+#[test]
+fn the_config_modules_do_not_write_files_except_the_config_writer() {
+    let sources = production_sources();
+    let writers = ["fs::write", "fs::rename", "OpenOptions", "File::create"];
+    let offenders: Vec<&str> = sources
+        .iter()
+        .filter(|(relative, code)| {
+            (relative.starts_with("config/") || relative == "server/config_patch.rs")
+                && relative != "config/write.rs"
+                && writers.iter().any(|w| code.contains(w))
+        })
+        .map(|(relative, _)| relative.as_str())
+        .collect();
+    assert!(
+        offenders.is_empty(),
+        "these config files write files; only `config/write.rs` may (ADR 0025): {offenders:?}"
+    );
+}
