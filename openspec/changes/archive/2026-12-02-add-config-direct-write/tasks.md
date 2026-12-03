@@ -22,8 +22,8 @@
 - [x] 4.1 `docs/openapi/admin-v1.json` lists the route, scope and error codes; verify with `tests/admin_openapi_contract.rs`
 - [x] 4.2 `docs/api.md`, `docs/configuration.md` (the setting, and that a GitOps-managed file should leave it off), `docs/threat-model.md` (the rows above and the accepted gap, each checked against what was built), `docs/invariants.md` (extend item 28 with the write's conditions), `docs/architecture.md` (module table, status row, operator-surface diagram, Last updated), `docs/roadmap.md`
 - [x] 4.3 `fitness/register.toml` and `docs/fitness-functions.md` need no new entry (the new files belong to `config` and `server`); verify `tests/architecture.rs` passes, and record the admin-path check that applies (ADR 0036) if `scripts/select-checks.py` selects one for `server/`
-- [ ] 4.4 Run the full gates locally: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `mkdocs` strict build, and `openspec validate add-config-direct-write`
+- [x] 4.4 Run the full gates locally: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `mkdocs` strict build, and `openspec validate add-config-direct-write`
 
 ## 5. Finish
 
-- [ ] 5.1 Tick 5.2 in `define-ui-config-model`; move 5.4 and 5.5 to `docs/roadmap.md` (5.5 shipped as `add-key-rate-limits` and `add-key-profiles`) and archive that change; accept ADR 0042; `openspec archive add-config-direct-write --yes`
+- [x] 5.1 Tick 5.2 in `define-ui-config-model`; move 5.4 and 5.5 to `docs/roadmap.md` (5.5 shipped as `add-key-rate-limits` and `add-key-profiles`) and archive that change; accept ADR 0042; `openspec archive add-config-direct-write --yes`

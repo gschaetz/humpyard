@@ -55,6 +55,7 @@ numbers are monotonic and never reused. Start from [template.md](template.md).
 | [0039](0039-a-local-key-file-is-read-only-by-up-and-never-shown-again.md) | A local key file is read only by `humpyard up` and never shown again (accepted) |
 | [0040](0040-built-in-reference-prices-are-read-only-by-the-baseline-comparison.md) | Built-in reference prices are read only by the baseline comparison (accepted) |
 | [0041](0041-gui-views-are-chosen-by-the-url-fragment-and-each-reads-only-its-own-parameters.md) | The GUI's views are chosen by the URL fragment and each reads only its own parameters (accepted) |
+| [0042](0042-a-direct-configuration-write-is-opt-in-conditional-and-atomic.md) | A direct configuration write is opt-in, conditional on the fingerprint and atomic (accepted) |
 
 How decisions relate to enforcement: invariants that must hold mechanically are listed in
 [../invariants.md](../invariants.md) and checked by tests and CI.
