@@ -62,6 +62,7 @@ const TOKEN_COUNT_HEADER: &str = "x-humpyard-token-count";
 mod admin;
 mod config_patch;
 mod config_view;
+mod config_write;
 mod decisions;
 mod explain;
 mod heavy;
@@ -389,12 +390,18 @@ async fn reload_loop(state: Arc<AppState>, mut reload: Reload, poll: Option<Dura
 /// A failure of any kind keeps the previous configuration serving and is recorded.
 async fn reload_config(state: &AppState, path: &std::path::Path) {
     let _one_at_a_time = state.reloading.lock().await;
+    let _outcome = reload_locked(state, path);
+}
+
+/// One reload attempt, for a caller that already holds `AppState::reloading` (the configuration write holds it from
+/// its check to its reload, ADR 0042). Records the outcome as every reload does and returns it.
+fn reload_locked(state: &AppState, path: &std::path::Path) -> Result<String, String> {
     let outcome = try_reload(state, path);
     state.metrics.observe_reload(outcome.is_ok());
     let mut status = state.reload.lock();
     status.attempts += 1;
     status.at_ms = Some(state.clock.now_ms());
-    match outcome {
+    match &outcome {
         Ok(fingerprint) => {
             tracing::info!(%fingerprint, "configuration reloaded");
             status.ok = Some(true);
@@ -403,9 +410,10 @@ async fn reload_config(state: &AppState, path: &std::path::Path) {
         Err(error) => {
             tracing::error!(%error, "configuration reload failed; the previous configuration keeps serving");
             status.ok = Some(false);
-            status.message = Some(error);
+            status.message = Some(error.clone());
         }
     }
+    outcome
 }
 
 fn try_reload(state: &AppState, path: &std::path::Path) -> Result<String, String> {

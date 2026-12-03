@@ -21,7 +21,7 @@ Optional commands read public price and model lists (`prices`, `models`). Releas
 |---|---|
 | Provider API keys | They spend the operator's money and carry the operator's identity at each provider. Under `humpyard up` a user may also keep some in one private file ([B12](#b12-the-single-machine-command-and-its-key-file-humpyard-up)) |
 | Client keys (stored as SHA-256 hashes) | They authorise spend through the gateway, within route and budget limits |
-| Admin credentials (hashes in the file) | They can create overrides and revoke credentials; one with the `config` scope can ask for configuration patches, which write nothing |
+| Admin credentials (hashes in the file) | They can create overrides and revoke credentials; one with the `config` scope can ask for configuration patches, which write nothing; one with `config_write` can replace the file when the operator has allowed it |
 | Prompts and responses | They may contain anything the user sent; the gateway does not store them |
 | The ledger (SQLite) | Key ids, models, token counts, costs, decisions with scrubbed provider error text |
 | The configuration and generated target file | They decide where prompts go; a poisoned one sends them elsewhere |
@@ -219,6 +219,25 @@ user's home directory.
 | A provider steers the live-list choice, or a burst of tries exhausts a free tier | A model is written only if it answers a real request; at most four are tried per slot, one after another; the output names the choice and each failure, never the key | `src/init.rs` (`only_an_answering_model_is_written`, `four_failures_leave_a_slot_empty_and_each_slot_makes_at_most_four_requests`, `a_listed_model_that_answers_is_chosen_when_the_preferences_are_gone`) |
 | A crafted link or a provider's text injects markup into the Decisions or Quota view | Fragment values are read against fixed lists or patterns and dropped otherwise; every string is rendered as text | `ui/src/decisions-query.test.ts`, `ui/src/decisions-view.test.tsx`, `ui/src/quota-view.test.tsx` |
 | The Decisions view shows or exports content | The API holds routing facts only; the view renders only documented fields and has no copy or export | `ui/src/decisions-view.test.tsx` (`shows only documented fields`) |
+
+### B13: the gateway writes its own configuration file (`POST /admin/v1/config/write`)
+
+With `[admin] allow_config_writes = true`, a credential holding `config_write` can replace the configuration file
+([ADR 0042](adr/0042-a-direct-configuration-write-is-opt-in-conditional-and-atomic.md)). It is the first time the gateway
+writes its own configuration while serving, so the boundary is the admin API reaching the filesystem. Off by default.
+
+| Threat | Mitigation | Enforced by |
+|---|---|---|
+| A leaked credential rewrites configuration | Off unless the operator sets `allow_config_writes`; its own scope, which `config` and `read` do not imply; only the patch allowlist can be edited; switching it off by a reload takes effect at once | `tests/config_write.rs` (`writing_is_off_by_default_and_a_refusal_changes_nothing`, `the_config_scope_alone_cannot_write`) |
+| A write enables writing or adds a credential, escalating itself | `admin` is outside the edit allowlist | `tests/config_write.rs` (`a_result_the_loader_rejects_and_an_admin_edit_write_nothing`) |
+| A crash or a reader sees half a file | A flushed temporary file in the same directory and one rename; the temporary file is removed on every path | `tests/config_write_file.rs`, `tests/config_write.rs` (no leftover file) |
+| Two editors overwrite each other | The fingerprint is checked in the pipeline and again just before the rename; writes are serialised with the reload lock | `tests/config_write.rs` (`two_writers_naming_the_same_fingerprint_let_exactly_one_win`), `tests/config_write_file.rs` |
+| An outside editor changes the file in the instant between the final check and the rename, and loses the change | **Gap, accepted:** a rename cannot be made conditional on content without a lock the other editor does not take; the window is the time between one read and one rename. The operator's version control is the record, and there is no backup copy | None; documented here and in [the API guide](api.md#writing-the-configuration-file) |
+| A bad configuration takes the gateway down | The same checks as a reload, including a serving build, run before anything is written; a failed reload keeps the old configuration serving | `tests/config_write.rs` (rejected edits leave the file and the running configuration) |
+| The replacement has wider permissions, or a link is clobbered | The new file takes the old file's mode; a symbolic link is followed and kept | `tests/config_write_file.rs` |
+| A secret leaks through the answer, the log or the metric | The diff is masked as in ADR 0034; the log has ids and fingerprints; the metric label is a fixed set | `tests/config_write.rs` (`a_secret_set_by_an_edit_appears_nowhere_in_the_answer`, the metric test) |
+| A read-only deployment is half-written | The write fails before anything replaces the file and says `config_file_read_only`; the patch still works | `tests/config_write.rs` (`a_directory_that_cannot_be_written_is_reported_and_the_patch_still_works`) |
+| A write bypasses review and the repository drifts from the gateway | Off by default and documented as unsuited to a pipeline-managed file; the fingerprint is exposed so drift can be alerted on (ADR 0025) | `docs/configuration.md`; the fingerprint metric |
 
 ## Gaps, in the order I would close them
 

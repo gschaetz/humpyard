@@ -27,10 +27,10 @@ const MAX_BODY_BYTES: usize = 64 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
+pub(super) struct Request {
     /// The fingerprint of the file the editor last read.
-    fingerprint: String,
-    edits: Vec<Value>,
+    pub(super) fingerprint: String,
+    pub(super) edits: Vec<Value>,
 }
 
 /// Produces the patch for the edits in the request body. Public to `server::admin`, which owns the route.
@@ -59,19 +59,19 @@ struct Answer {
 }
 
 /// Why no patch was produced: the status and error body to send, and a bounded label for the log.
-struct Refusal {
-    label: &'static str,
-    status: StatusCode,
-    code: &'static str,
-    message: String,
+pub(super) struct Refusal {
+    pub(super) label: &'static str,
+    pub(super) status: StatusCode,
+    pub(super) code: &'static str,
+    pub(super) message: String,
     /// One field the caller can act on (`index`, `current_fingerprint`).
     extra: Option<(&'static str, Value)>,
 }
 
-type Refused = Box<Refusal>;
+pub(super) type Refused = Box<Refusal>;
 
 impl Refusal {
-    fn new(
+    pub(super) fn new(
         label: &'static str,
         status: StatusCode,
         code: &'static str,
@@ -86,12 +86,12 @@ impl Refusal {
         })
     }
 
-    fn with(mut self: Box<Self>, name: &'static str, value: Value) -> Refused {
+    pub(super) fn with(mut self: Box<Self>, name: &'static str, value: Value) -> Refused {
         self.extra = Some((name, value));
         self
     }
 
-    fn into_response(self) -> Response {
+    pub(super) fn into_response(self) -> Response {
         let mut error = json!({
             "message": self.message,
             "type": if self.status.is_server_error() { "api_error" } else { "invalid_request_error" },
@@ -106,6 +106,40 @@ impl Refusal {
 
 async fn produce(state: &AppState, body: Body) -> Result<Answer, Refused> {
     let request = read_request(body).await?;
+    let checked = check(state, request).await?;
+    let changed = checked.patched != checked.text;
+    Ok(Answer {
+        label: if changed { "ok" } else { "unchanged" },
+        body: json!({
+            "object": "config_patch",
+            "changed": changed,
+            "base_fingerprint": checked.current,
+            "fingerprint": checked.fingerprint,
+            "edits": checked.edits,
+            "diff": checked.diff,
+        }),
+    })
+}
+
+/// A request's edits, applied to the file as it is now and accepted by everything a reload checks. The patch
+/// endpoint answers with it; the write endpoint (ADR 0042) writes `patched` over `text`.
+pub(super) struct Checked {
+    /// The file's text now.
+    pub(super) text: String,
+    /// The text with the edits applied.
+    pub(super) patched: String,
+    /// The fingerprint of `text`, which the request named.
+    pub(super) current: String,
+    /// The fingerprint `patched` would have.
+    pub(super) fingerprint: String,
+    /// How many edits were applied.
+    pub(super) edits: usize,
+    /// The masked diff between the two.
+    pub(super) diff: String,
+}
+
+/// The one pipeline both endpoints share, so "the patch loads" and "the write loads" cannot drift apart.
+pub(super) async fn check(state: &AppState, request: Request) -> Result<Checked, Refused> {
     let edits = typed(request.edits)?;
     let path = state
         .config_path
@@ -139,21 +173,17 @@ async fn produce(state: &AppState, body: Body) -> Result<Answer, Refused> {
     )
     .map_err(|why| rejected(&why))?;
     let diff = masked_diff(&text, &patched).map_err(|e| unavailable(&e.to_string()))?;
-    let changed = patched != text;
-    Ok(Answer {
-        label: if changed { "ok" } else { "unchanged" },
-        body: json!({
-            "object": "config_patch",
-            "changed": changed,
-            "base_fingerprint": current,
-            "fingerprint": fingerprint,
-            "edits": edits.len(),
-            "diff": diff,
-        }),
+    Ok(Checked {
+        text,
+        patched,
+        current,
+        fingerprint,
+        edits: edits.len(),
+        diff,
     })
 }
 
-async fn read_request(body: Body) -> Result<Request, Refused> {
+pub(super) async fn read_request(body: Body) -> Result<Request, Refused> {
     let bytes = axum::body::to_bytes(body, MAX_BODY_BYTES)
         .await
         .map_err(|_| {
@@ -189,7 +219,7 @@ fn typed(edits: Vec<Value>) -> Result<Vec<Edit>, Refused> {
         .collect()
 }
 
-fn too_many() -> Refused {
+pub(super) fn too_many() -> Refused {
     Refusal::new(
         "bad_request",
         StatusCode::BAD_REQUEST,
@@ -198,7 +228,7 @@ fn too_many() -> Refused {
     )
 }
 
-fn invalid_edit(index: usize, reason: &str) -> Refused {
+pub(super) fn invalid_edit(index: usize, reason: &str) -> Refused {
     Refusal::new(
         "invalid_edit",
         StatusCode::BAD_REQUEST,
@@ -208,7 +238,7 @@ fn invalid_edit(index: usize, reason: &str) -> Refused {
     .with("index", json!(index))
 }
 
-fn stale(current: &str) -> Refused {
+pub(super) fn stale(current: &str) -> Refused {
     Refusal::new(
         "stale",
         StatusCode::CONFLICT,
@@ -218,7 +248,7 @@ fn stale(current: &str) -> Refused {
     .with("current_fingerprint", json!(current))
 }
 
-fn rejected(why: &str) -> Refused {
+pub(super) fn rejected(why: &str) -> Refused {
     Refusal::new(
         "rejected",
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -227,7 +257,7 @@ fn rejected(why: &str) -> Refused {
     )
 }
 
-fn unavailable(why: &str) -> Refused {
+pub(super) fn unavailable(why: &str) -> Refused {
     Refusal::new(
         "unavailable",
         StatusCode::SERVICE_UNAVAILABLE,

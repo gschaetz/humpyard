@@ -170,6 +170,22 @@ pub(super) const ROUTES: &[Route] = &[
         register: |m| m.post(super::config_patch::patch),
     },
     Route {
+        method: "POST",
+        path: "/admin/v1/config/write",
+        scope: Some(AdminScope::ConfigWrite),
+        codes: &[
+            "invalid_request",
+            "request_too_large",
+            "invalid_edit",
+            "stale_fingerprint",
+            "config_rejected",
+            "config_writes_disabled",
+            "config_file_read_only",
+            "config_file_unavailable",
+        ],
+        register: |m| m.post(super::config_write::write),
+    },
+    Route {
         method: "DELETE",
         path: "/admin/v1/overrides/{id}",
         scope: Some(AdminScope::Overrides),
@@ -351,6 +367,7 @@ fn admin_detail(admin: &AdminConfig) -> serde_json::Value {
     json!({
         "enabled": admin.enabled(),
         "listen": admin.listen.map(|addr| addr.to_string()),
+        "allow_config_writes": admin.allow_config_writes,
         "credentials": credentials,
     })
 }
@@ -998,7 +1015,10 @@ scopes = ["credentials"]
             if let Some(scope) = route.scope {
                 let other = match scope {
                     AdminScope::Read => &operator,
-                    AdminScope::Overrides | AdminScope::Credentials | AdminScope::Config => &reader,
+                    AdminScope::Overrides
+                    | AdminScope::Credentials
+                    | AdminScope::Config
+                    | AdminScope::ConfigWrite => &reader,
                 };
                 let (status, body) = call(&app, route, Some(other)).await;
                 assert_eq!(

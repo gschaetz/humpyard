@@ -158,6 +158,9 @@ pub struct DiscoverSpec {
 pub(super) struct RawAdmin {
     /// Serve `/admin/v1` on this address instead of the main listener.
     pub(super) listen: Option<SocketAddr>,
+    /// Let a credential with the `config_write` scope replace the configuration file (ADR 0042).
+    #[serde(default)]
+    pub(super) allow_config_writes: bool,
     #[serde(default)]
     pub(super) credentials: BTreeMap<String, RawAdminCredential>,
 }
@@ -167,7 +170,7 @@ pub(super) struct RawAdmin {
 pub(super) struct RawAdminCredential {
     /// `sha256:<64 hex>` of the secret, from `keygen`. Plaintext secrets are never accepted.
     pub(super) sha256: String,
-    /// What the credential may do: `read`, `overrides`, `credentials`.
+    /// What the credential may do: `read`, `overrides`, `credentials`, `config`, `config_write`.
     pub(super) scopes: Vec<String>,
     /// When the credential stops working, as a TOML datetime such as `2027-01-01T00:00:00Z`.
     pub(super) expires: Option<toml::value::Datetime>,

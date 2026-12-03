@@ -10,6 +10,7 @@ mod schema;
 #[cfg(test)]
 mod tests;
 mod validate;
+pub mod write;
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -158,11 +159,20 @@ pub enum AdminScope {
     Credentials,
     /// Ask for a patch to the configuration file (`add-config-patch`, ADR 0034). Independent of `Read`.
     Config,
+    /// Replace the configuration file (`add-config-direct-write`, ADR 0042). Independent of every other scope,
+    /// and of no use unless `[admin] allow_config_writes` is on.
+    ConfigWrite,
 }
 
 impl AdminScope {
     /// Every scope, in the order they are documented.
-    pub const ALL: [AdminScope; 4] = [Self::Read, Self::Overrides, Self::Credentials, Self::Config];
+    pub const ALL: [AdminScope; 5] = [
+        Self::Read,
+        Self::Overrides,
+        Self::Credentials,
+        Self::Config,
+        Self::ConfigWrite,
+    ];
 
     #[must_use]
     pub fn as_str(self) -> &'static str {
@@ -171,6 +181,7 @@ impl AdminScope {
             Self::Overrides => "overrides",
             Self::Credentials => "credentials",
             Self::Config => "config",
+            Self::ConfigWrite => "config_write",
         }
     }
 
@@ -211,6 +222,8 @@ impl AdminCredential {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AdminConfig {
     pub listen: Option<SocketAddr>,
+    /// Whether `POST /admin/v1/config/write` may replace the configuration file (ADR 0042). Off by default.
+    pub allow_config_writes: bool,
     pub credentials: BTreeMap<String, AdminCredential>,
 }
 

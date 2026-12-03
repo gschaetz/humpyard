@@ -179,6 +179,7 @@ pub(super) fn view(
         "admin": {
             "enabled": config.admin.enabled(),
             "listen": config.admin.listen.map(|addr| addr.to_string()),
+            "allow_config_writes": config.admin.allow_config_writes,
             "credentials": config.admin.credentials.len(),
         },
     })

@@ -303,6 +303,134 @@
         }
       }
     },
+    "/admin/v1/config/write": {
+      "post": {
+        "operationId": "writeConfig",
+        "summary": "Apply edits to the configuration file and reload (opt-in, conditional on the fingerprint, atomic)",
+        "description": "Runs the same pipeline as the patch endpoint (edits, allowlist, the checks a reload makes, a serving build) and, only when `[admin] allow_config_writes` is true and `fingerprint` is still the file's, replaces the file atomically (a flushed temporary file in the same directory renamed over it, keeping its permissions; a symbolic link is followed and kept), then reloads through the path SIGHUP uses and reports whether it took effect. Edits that change nothing write nothing and reload nothing. A file that cannot be replaced (a read-only mount, a single-file mount, no permission) is left alone and answered with `config_file_read_only`; the patch endpoint still works for it. Key hashes, credential hashes and provider header values are shown as `<redacted>` in the diff. The credential also needs `read` to learn the fingerprint.",
+        "security": [
+          {
+            "adminBearer": [
+              "config_write"
+            ]
+          }
+        ],
+        "x-error-codes": [
+          "admin_credential_invalid",
+          "admin_scope_required",
+          "config_file_read_only",
+          "config_file_unavailable",
+          "config_rejected",
+          "config_writes_disabled",
+          "invalid_edit",
+          "invalid_request",
+          "request_too_large",
+          "stale_fingerprint"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigPatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The write. `changed` is false, nothing was written and `reloaded` is false when the edits leave the text as it was; otherwise the file now holds the edited text and `reloaded` says whether the reload applied it (`reload` is its message).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigWrite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A malformed body, more than 64 edits (`invalid_request`), or an edit that is malformed, outside the editable sections, or does not fit the file (`invalid_edit`, with `error.index`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown, expired or revoked credential. One shape for every reason.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "Bearer"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A valid credential without the `config_write` scope (`admin_scope_required`; `error.scope` names it), or writing is not allowed (`config_writes_disabled`: `[admin] allow_config_writes` is not true).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`fingerprint` is not the file's now, or the file changed while the write was being made (`stale_fingerprint`; `error.current_fingerprint` is the file's), or the file cannot be replaced (`config_file_read_only`), in which case the file is unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than 64 KiB (`request_too_large`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The edited file would not load the way a reload loads it (`config_rejected`); the message is the loader's reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The gateway has no configuration file it can read, it does not parse, or the file could not be written for another reason such as a full disk (`config_file_unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/health": {
       "get": {
         "operationId": "health",
@@ -1746,7 +1874,7 @@
       "adminBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An admin credential's secret. The scope named in an operation's `security` is one of `read`, `overrides` or `credentials`."
+        "description": "An admin credential's secret. The scope named in an operation's `security` is one of `read`, `overrides`, `credentials`, `config` or `config_write`."
       }
     },
     "schemas": {
@@ -2400,6 +2528,55 @@
           "diff": {
             "type": "string",
             "description": "A unified diff with three lines of context, empty when nothing changed. For review: masked values do not apply with `patch(1)`."
+          }
+        }
+      },
+      "ConfigWrite": {
+        "type": "object",
+        "required": [
+          "object",
+          "changed",
+          "base_fingerprint",
+          "fingerprint",
+          "edits",
+          "diff",
+          "reloaded",
+          "reload"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "config_write"
+            ]
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "base_fingerprint": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "The file's fingerprint now: the one the edits produced, or the unchanged one when nothing changed."
+          },
+          "edits": {
+            "type": "integer"
+          },
+          "diff": {
+            "type": "string",
+            "description": "What was written, as a unified diff with three lines of context, empty when nothing changed. Masked values do not apply with `patch(1)`."
+          },
+          "reloaded": {
+            "type": "boolean",
+            "description": "Whether the reload that followed the write loaded the new text. False when nothing was written."
+          },
+          "reload": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reload's message, or null when nothing was written."
           }
         }
       },

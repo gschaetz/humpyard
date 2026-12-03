@@ -29,6 +29,18 @@ const CAPABILITY_REASONS: [&str; 4] = ["tools", "vision", "context", "request_ca
 
 /// How an admin API request ended.
 const ADMIN_RESULTS: [&str; 3] = ["ok", "unauthorized", "forbidden"];
+/// How a configuration write attempt ended (`add-config-direct-write`): the label's whole vocabulary.
+const CONFIG_WRITE_OUTCOMES: [&str; 9] = [
+    "ok",
+    "unchanged",
+    "disabled",
+    "stale",
+    "invalid",
+    "rejected",
+    "read_only",
+    "unavailable",
+    "reload_failed",
+];
 
 /// Client protocols a request can arrive on (the decision's `format`).
 const PROTOCOLS: [&str; 3] = ["openai_chat", "openai_responses", "anthropic_messages"];
@@ -347,6 +359,7 @@ pub struct Metrics {
     capability: Owned,
     cost_ceiling: Owned,
     admin_requests: Owned,
+    config_writes: Owned,
     /// Whether the serving configuration defines an admin credential; the admin metrics are exported only
     /// then (changes with a reload).
     admin_enabled: std::sync::atomic::AtomicBool,
@@ -466,6 +479,13 @@ impl Metrics {
                 &["result"],
                 false,
             ),
+            config_writes: Owned::new(
+                "config_writes_total",
+                "Attempts to write the configuration file through the admin API, by outcome. Exported only while an admin credential is configured.",
+                Kind::Counter,
+                &["outcome"],
+                false,
+            ),
             admin_enabled: std::sync::atomic::AtomicBool::new(false),
             refusals: Owned::new(
                 "refusals_total",
@@ -500,6 +520,13 @@ impl Metrics {
     /// is ever a label.
     pub fn observe_admin_request(&self, result: &str) {
         self.admin_requests.add(&[fixed(&ADMIN_RESULTS, result)], 1);
+    }
+
+    /// Counts one attempt to write the configuration file. The outcome is one of a fixed set; no value from an
+    /// edit and no credential id is ever a label.
+    pub fn observe_config_write(&self, outcome: &str) {
+        self.config_writes
+            .add(&[fixed(&CONFIG_WRITE_OUTCOMES, outcome)], 1);
     }
 
     /// Records a finished request: the one place a request's route, serving target, status and
@@ -724,6 +751,7 @@ impl Metrics {
         .collect();
         if self.admin_enabled.load(Ordering::Relaxed) {
             families.push(self.admin_requests.snapshot(with_key));
+            families.push(self.config_writes.snapshot(with_key));
         }
         families.extend(scraped);
         families
