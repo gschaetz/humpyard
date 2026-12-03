@@ -160,6 +160,48 @@ The `config` scope is separate from `read` on purpose: a diff shows the lines ar
 that holds it can learn the file's structure by probing (secrets are masked). Give it to a person or tool you
 would let read the configuration file. Each request logs the admin id and the outcome, never the edits or the file.
 
+### Writing the configuration file
+
+`POST /admin/v1/config/write` (scope `config_write`) takes **the same body** as the patch endpoint and, when every
+check passes, writes the result to the configuration file and reloads. It exists for a machine whose file the
+gateway can write (a laptop, a VM, a Compose host) and is **off unless the operator turns it on** with
+`[admin] allow_config_writes = true`; otherwise it answers 403 `config_writes_disabled`. A deployment that manages the
+file elsewhere (a repository and a pipeline, a Kubernetes ConfigMap) should leave it off and use the patch.
+
+```
+curl -X POST https://gateway.example/admin/v1/config/write \
+  -H "Authorization: Bearer $ADMIN_SECRET" -H 'content-type: application/json' \
+  -d '{"fingerprint": "f50a5670de4f",
+       "edits": [{"op": "set", "path": ["targets", "groq-x", "endpoints", 0, "max_request_tokens"], "value": 8000}]}'
+```
+
+- **The same checks as a patch.** The edits, the allowlist, the loader, the reload's own checks and a build of the
+  serving state all run first, so a write that would not reload is refused with 422 `config_rejected` and the file is
+  untouched. The `admin` table is not editable, so a write can never switch writing on or add a credential.
+- **Conditional.** `fingerprint` must be the file's now, and the gateway checks again just before the replacement. A
+  mismatch is 409 `stale_fingerprint` with `error.current_fingerprint`. Of two requests that name the same
+  fingerprint, one succeeds.
+- **Atomic.** The new text is written to a temporary file in the same directory, flushed, and renamed over the file,
+  which keeps its permission bits; a symbolic link is followed and kept. A reader sees the old file or the new one,
+  never a mixture, and no temporary file is left behind. The owner of the new file is the gateway's user.
+- **A file it cannot replace** (a read-only mount, a ConfigMap, a single file mounted into a container, a directory
+  the gateway may not write) is left alone and answered with 409 `config_file_read_only`; 503
+  `config_file_unavailable` is any other failure, such as a full disk. The patch endpoint still works for it.
+- **Reloaded.** After the replacement the gateway reloads as it does for `SIGHUP`. The answer is `{"object":
+  "config_write", "changed": true, "base_fingerprint": "...", "fingerprint": "...", "edits": 1, "diff": "...",
+  "reloaded": true, "reload": "loaded ..."}`; `reloaded: false` means the file was written but the gateway kept
+  serving the old configuration, and `reload` says why. Edits that change nothing write nothing, reload nothing and
+  answer `changed: false`.
+- **Accounted for.** Each attempt logs the admin id, the outcome and the two fingerprints, never an edit or any of the
+  file, and is counted in `humpyard_config_writes_total{outcome}` (`ok`, `unchanged`, `disabled`, `stale`, `invalid`,
+  `rejected`, `read_only`, `unavailable`, `reload_failed`).
+
+The scope is separate from `config` on purpose: a credential that may only ask for a diff cannot change the file.
+Turn writing off in an emergency by setting `allow_config_writes = false` and reloading; it applies at once. One
+race is accepted and documented in the [threat model](threat-model.md): a change another program makes in the
+instant between the final check and the rename is replaced. There is no backup copy; keep the file in version
+control and use the diff in the answer.
+
 ### Reading
 
 `GET /admin/v1/whoami` returns the caller's `id`, `kind` (`credential`), `scopes` and `expires` (a UTC time, or

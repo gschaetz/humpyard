@@ -48,7 +48,7 @@ enum Command {
         /// Mint an admin credential (ADR 0027) rather than a virtual key.
         #[arg(long, requires = "scopes")]
         admin: bool,
-        /// With `--admin`: what the credential may do, from `read`, `overrides`, `credentials`.
+        /// With `--admin`: what the credential may do, from `read`, `overrides`, `credentials`, `config`, `config_write`.
         #[arg(long, value_delimiter = ',', requires = "admin")]
         scopes: Vec<String>,
         /// With `--admin`: when it stops working, a UTC datetime such as 2027-01-01T00:00:00Z.
@@ -1000,6 +1000,11 @@ async fn run(command: Command) -> Result<(), String> {
             println!("config ok");
             if let Some(fingerprint) = humpyard::server::config_fingerprint(&path, &config) {
                 println!("fingerprint: {fingerprint}");
+            }
+            if config.admin.allow_config_writes {
+                println!(
+                    "admin config writes: allowed (a `config_write` credential may replace this file)"
+                );
             }
             for (id, credential) in &config.admin.credentials {
                 let scopes: Vec<&str> = credential.scopes.iter().map(|s| s.as_str()).collect();

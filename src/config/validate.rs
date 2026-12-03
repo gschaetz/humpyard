@@ -148,6 +148,11 @@ pub(super) fn admin(
     keys: &BTreeMap<String, RawKey>,
 ) -> Result<AdminConfig, ConfigError> {
     if raw.credentials.is_empty() {
+        if raw.allow_config_writes {
+            return Err(invalid(
+                "admin.allow_config_writes needs at least one [admin.credentials.<id>] with the `config_write` scope",
+            ));
+        }
         if raw.listen.is_some() {
             return Err(invalid(
                 "admin.listen needs at least one [admin.credentials.<id>]; without one the admin API is off",
@@ -185,7 +190,7 @@ pub(super) fn admin(
         for name in &credential.scopes {
             let scope = AdminScope::parse(name).ok_or_else(|| {
                 invalid(format!(
-                    "{field}.scopes: unknown scope `{name}`; the scopes are `read`, `overrides` and `credentials`"
+                    "{field}.scopes: unknown scope `{name}`; the scopes are `read`, `overrides`, `credentials`, `config` and `config_write`"
                 ))
             })?;
             if !scopes.insert(scope) {
@@ -226,6 +231,7 @@ pub(super) fn admin(
     }
     Ok(AdminConfig {
         listen: raw.listen,
+        allow_config_writes: raw.allow_config_writes,
         credentials,
     })
 }

@@ -712,6 +712,56 @@ fn the_config_scope_loads_alone_and_is_not_implied_by_another() {
 }
 
 #[test]
+fn the_config_write_scope_loads_alone_and_is_not_implied_by_config() {
+    let text = admin_config(&format!(
+        "[admin]\n[admin.credentials.writer]\nsha256 = \"{HASH_A}\"\nscopes = [\"config_write\"]\n\
+         [admin.credentials.editor]\nsha256 = \"{HASH_B}\"\nscopes = [\"config\", \"read\"]\n"
+    ));
+    let config = Config::from_toml(&text, env).unwrap();
+    assert_eq!(
+        config.admin.credentials["writer"]
+            .scopes
+            .iter()
+            .collect::<Vec<_>>(),
+        [&AdminScope::ConfigWrite]
+    );
+    assert!(
+        !config.admin.credentials["editor"]
+            .scopes
+            .contains(&AdminScope::ConfigWrite)
+    );
+    assert_eq!(
+        AdminScope::parse("config_write"),
+        Some(AdminScope::ConfigWrite)
+    );
+    assert_eq!(AdminScope::ConfigWrite.as_str(), "config_write");
+}
+
+#[test]
+fn writing_the_config_file_is_off_by_default_and_needs_a_credential() {
+    let off = Config::from_toml(&admin_config("[admin]\n"), env).unwrap();
+    assert!(!off.admin.allow_config_writes);
+    let default_section = Config::from_toml(
+        &admin_config(&format!(
+            "[admin]\n[admin.credentials.a]\nsha256 = \"{HASH_A}\"\nscopes = [\"read\"]\n"
+        )),
+        env,
+    )
+    .unwrap();
+    assert!(!default_section.admin.allow_config_writes);
+    let on = Config::from_toml(
+        &admin_config(&format!(
+            "[admin]\nallow_config_writes = true\n[admin.credentials.a]\nsha256 = \"{HASH_A}\"\nscopes = [\"config_write\"]\n"
+        )),
+        env,
+    )
+    .unwrap();
+    assert!(on.admin.allow_config_writes);
+    let alone = err(&admin_config("[admin]\nallow_config_writes = true\n"));
+    assert!(alone.contains("allow_config_writes"), "{alone}");
+}
+
+#[test]
 fn no_admin_section_leaves_the_admin_api_off() {
     let config = Config::from_toml(VALID, env).unwrap();
     assert!(!config.admin.enabled());

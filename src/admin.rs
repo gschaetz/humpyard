@@ -123,6 +123,7 @@ mod tests {
         };
         let admin = AdminConfig {
             listen: None,
+            allow_config_writes: false,
             credentials: [
                 (
                     "gary".to_string(),

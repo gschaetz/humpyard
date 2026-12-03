@@ -123,8 +123,14 @@ See the [example configs](examples.md); `humpyard check-config <file>` validates
   expires = 2027-01-01T00:00:00Z       # optional; an unquoted TOML datetime with a date, time and offset
   ```
 
+  `allow_config_writes = true` (default `false`) lets a credential with the `config_write` scope replace this file
+  through `POST /admin/v1/config/write`, conditional on the file's fingerprint and atomic ([ADR 0042](adr/0042-a-direct-configuration-write-is-opt-in-conditional-and-atomic.md),
+  [Writing the configuration file](api.md#writing-the-configuration-file)). It needs at least one credential, applies
+  at once on a reload, and is not editable through a patch. Leave it off when the file is managed by a pipeline or a
+  ConfigMap: a gateway that rewrites a file a repository owns makes the two drift.
+
   Each credential has an id (1 to 64 letters, digits, `-`, `_` or `.`), which is how it appears in audit rows, a
-  hash, at least one **scope** (`read`, `overrides`, `credentials` or `config`, with no repeats; none implies another)
+  hash, at least one **scope** (`read`, `overrides`, `credentials`, `config` or `config_write`, with no repeats; none implies another)
   and an optional expiry. A
   credential's hash must differ from every `[keys.*]` hash, the metrics credential and every other admin
   credential, so a leaked client key can never open the admin API. `listen` needs at least one credential and
