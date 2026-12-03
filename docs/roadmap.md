@@ -147,6 +147,8 @@ In this order, API first. See [Direction: operating humpyard](architecture.md#di
 
 ## Later, and only on a measured trigger
 
+- **Database-managed keys** (from `define-ui-config-model` 5.4): a ledger table of credentials bounded by the file's key profiles, with admin-only create (secret shown once), narrowing to the lesser of the key and its profile, mandatory expiry, a cap on active keys and immediate revoke with an audit row. Start it when a second person or a fleet of agents needs keys without the operator; the owner of such a key is an actor ([ADR 0037](adr/0037-an-actor-names-who-a-key-is-for-and-grants-nothing.md)). The sharing gate it waited on (a per-profile rate limit or concurrency cap) shipped as `add-key-rate-limits` and `add-key-profiles`.
+
 - **Quality signals** in the statistics, so cost is never judged without how well a model answered.
   In stages: first free, objective signals (truncated or empty output, refusals, malformed tool
   calls, a retry in the same session); then a sampled, opt-in judge that runs off the request path

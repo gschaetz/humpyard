@@ -1,9 +1,9 @@
 # 0042. A direct configuration write is opt-in, conditional on the fingerprint and atomic
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 - Supersedes: none
-- Change: `openspec/changes/add-config-direct-write`
+- Change: `openspec/changes/archive/2026-12-02-add-config-direct-write`
 
 ## Context
 
