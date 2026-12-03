@@ -75,6 +75,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/config/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply edits to the configuration file and reload (opt-in, conditional on the fingerprint, atomic)
+         * @description Runs the same pipeline as the patch endpoint (edits, allowlist, the checks a reload makes, a serving build) and, only when `[admin] allow_config_writes` is true and `fingerprint` is still the file's, replaces the file atomically (a flushed temporary file in the same directory renamed over it, keeping its permissions; a symbolic link is followed and kept), then reloads through the path SIGHUP uses and reports whether it took effect. Edits that change nothing write nothing and reload nothing. A file that cannot be replaced (a read-only mount, a single-file mount, no permission) is left alone and answered with `config_file_read_only`; the patch endpoint still works for it. Key hashes, credential hashes and provider header values are shown as `<redacted>` in the diff. The credential also needs `read` to learn the fingerprint.
+         */
+        post: operations["writeConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/health": {
         parameters: {
             query?: never;
@@ -466,6 +486,21 @@ export interface components {
             /** @description A unified diff with three lines of context, empty when nothing changed. For review: masked values do not apply with `patch(1)`. */
             diff: string;
         };
+        ConfigWrite: {
+            /** @enum {string} */
+            object: "config_write";
+            changed: boolean;
+            base_fingerprint: string;
+            /** @description The file's fingerprint now: the one the edits produced, or the unchanged one when nothing changed. */
+            fingerprint: string;
+            edits: number;
+            /** @description What was written, as a unified diff with three lines of context, empty when nothing changed. Masked values do not apply with `patch(1)`. */
+            diff: string;
+            /** @description Whether the reload that followed the write loaded the new text. False when nothing was written. */
+            reloaded: boolean;
+            /** @description The reload's message, or null when nothing was written. */
+            reload: string | null;
+        };
         /** @description The breaker state of one endpoint of a target. */
         EndpointHealth: {
             provider: string;
@@ -772,6 +807,94 @@ export interface operations {
                 };
             };
             /** @description The gateway has no configuration file it can read, or it does not parse (`config_file_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    writeConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The write. `changed` is false, nothing was written and `reloaded` is false when the edits leave the text as it was; otherwise the file now holds the edited text and `reloaded` says whether the reload applied it (`reload` is its message). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigWrite"];
+                };
+            };
+            /** @description A malformed body, more than 64 edits (`invalid_request`), or an edit that is malformed, outside the editable sections, or does not fit the file (`invalid_edit`, with `error.index`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, unknown, expired or revoked credential. One shape for every reason. */
+            401: {
+                headers: {
+                    "WWW-Authenticate"?: "Bearer";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A valid credential without the `config_write` scope (`admin_scope_required`; `error.scope` names it), or writing is not allowed (`config_writes_disabled`: `[admin] allow_config_writes` is not true). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `fingerprint` is not the file's now, or the file changed while the write was being made (`stale_fingerprint`; `error.current_fingerprint` is the file's), or the file cannot be replaced (`config_file_read_only`), in which case the file is unchanged. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The body is larger than 64 KiB (`request_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The edited file would not load the way a reload loads it (`config_rejected`); the message is the loader's reason. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The gateway has no configuration file it can read, it does not parse, or the file could not be written for another reason such as a full disk (`config_file_unavailable`). */
             503: {
                 headers: {
                     [name: string]: unknown;
