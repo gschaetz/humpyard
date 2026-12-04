@@ -38,7 +38,11 @@ pub(super) async fn write(
         ),
         Err(refusal) => (refusal.label, None, refusal.into_response()),
     };
-    state.metrics.observe_config_write(label);
+    // Three refusals about the request's own shape share one metric outcome; the log keeps them apart.
+    state.metrics.observe_config_write(match label {
+        "invalid_edit" | "bad_request" | "too_large" => "invalid",
+        other => other,
+    });
     // Who asked, how it ended and the two fingerprints: never an edit's value or any of the file.
     match fingerprints {
         Some((before, after)) => tracing::info!(
