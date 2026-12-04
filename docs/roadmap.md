@@ -4,7 +4,7 @@ What has shipped, what is being built, and what comes next, at a glance. The det
 lives in the [component status table](architecture.md#component-status), the OpenSpec change named
 in it, and the [decision records](adr/README.md). Update this page in the same PR as the change.
 
-Last updated: 2026-12-02. Latest release: 0.37.0. Community: [Discord](https://discord.gg/qfTGr7KTfq) for questions and feedback; GitHub issues for bugs and requests.
+Last updated: 2026-12-04. Latest release: 0.37.1. Community: [Discord](https://discord.gg/qfTGr7KTfq) for questions and feedback; GitHub issues for bugs and requests.
 
 ## Where routing is going
 
@@ -82,6 +82,7 @@ route when it cannot decide. Steps 3 to 5 are the most useful place to help; see
 | 0.35.0 | 2026-11-29 | **A savings comparison on a free tier, and models chosen from the live list.** The statistics `baseline` may name a built-in reference price (`reference/claude-sonnet`, `reference/claude-opus`, each labelled with its date, ADR 0040), so a first config with no priced endpoint still shows what the traffic would have cost; the page offers them and `up` defaults to one. `humpyard init` and `up` choose models from the provider's live list when none of the usual ones is listed, trying at most four per slot and writing only one that answers. [Single machine](single-machine.md) |
 | 0.36.0 | 2026-11-30 | **Decisions and Quota views in the admin page.** The page gains a view switch chosen by the address fragment (ADR 0041): Decisions lists recent routing decisions with the failed attempts and filters by outcome, route and time, and Quota shows each provider's usage windows where the gateway reports them. Both read only, refresh only while visible, fit a phone width, and work with a `read` credential. Under `humpyard up` the page now asks first whether a gateway is running, which removes the console error on first load. [Admin GUI](admin-gui.md) |
 | 0.37.0 | 2026-12-02 | **The gateway can write its own configuration file, if you allow it** ([ADR 0042](adr/0042-a-direct-configuration-write-is-opt-in-conditional-and-atomic.md)): `POST /admin/v1/config/write` with a new `config_write` admin scope takes the patch endpoint's edits and, when `[admin] allow_config_writes = true` (default off) and the fingerprint is still the file's, replaces the file atomically (a flushed temporary file renamed over it, mode kept, a symbolic link followed), then reloads and reports whether it took effect. A file that cannot be replaced (a ConfigMap, a read-only mount) is left alone and answered with `config_file_read_only`. New: `humpyard_config_writes_total{outcome}`, `humpyard keygen --scopes ...,config_write`, and `check-config` shows when writes are allowed. Architecture guards (invariant 28) keep every other path from swapping the running configuration or writing the file. **No configuration change is needed and no schema change**: a gateway that does not set the option behaves as before. |
+| 0.37.1 | 2026-12-04 | **A fix to one metric label.** `humpyard_config_writes_total` counted a write request with a malformed body, an oversized body or an invalid edit under `other`; it now counts them as `invalid`, as the API guide says. Found by running the real binary against a temp config file. No configuration change and no schema change. |
 
 ## Building now
 
