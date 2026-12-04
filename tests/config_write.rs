@@ -474,6 +474,8 @@ async fn every_attempt_is_counted_by_a_bounded_outcome_and_the_label_names_no_on
     g.write(set_cap(&json!(8000))).await; // ok
     g.write(set_cap(&json!(8000))).await; // unchanged
     g.write(set_cap(&json!(0))).await; // rejected
+    g.write(json!([{"op": "set", "path": ["admin", "allow_config_writes"], "value": false}]))
+        .await; // invalid
     g.post(
         "write",
         &g.creds.writer.clone(),
@@ -490,7 +492,7 @@ async fn every_attempt_is_counted_by_a_bounded_outcome_and_the_label_names_no_on
         .text()
         .await
         .unwrap();
-    for outcome in ["ok", "unchanged", "rejected", "stale"] {
+    for outcome in ["ok", "unchanged", "rejected", "invalid", "stale"] {
         assert!(
             text.contains(&format!(
                 "humpyard_config_writes_total{{outcome=\"{outcome}\"}} 1"
