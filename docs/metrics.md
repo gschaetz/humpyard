@@ -91,6 +91,17 @@ that a model has gone while users see nothing. An alert that fires when any prov
 sum by (provider, target) (increase(humpyard_endpoint_unavailable_total[1h])) > 0
 ```
 
+The metric has no reason label, but the breadth tells them apart: a retired model makes one target report, while a dead
+or expired key, an account out of credit or a plan that no longer includes the API makes many targets of one provider
+report together, and failover hides it from users. An alert for that case (page on it more loudly than the first one):
+
+```
+count by (provider) (increase(humpyard_endpoint_unavailable_total[1h]) > 0) >= 3
+```
+
+Test the provider's key directly before assuming a model is gone; the failed attempts' provider messages are in the
+decision log (`humpyard ctl decisions`, or the admin GUI's Decisions view).
+
 \* only with `key_labels = true`.
 
 Notes:
