@@ -7,7 +7,7 @@ nothing else to install.
 
 The first screen is the **query view**: a query bar, a chart of one metric over time (or as a ranking), and a table
 of the groups it covers, drawn from `GET /admin/v1/stats`, `GET /admin/v1/stats/series` and `GET /admin/v1/health`. It
-only reads. Two more views sit beside it, **Decisions** and **Quota** (below), chosen by tabs and by a `view` parameter in the
+only reads. Three more views sit beside it, **Decisions**, **Quota** and **Flow** (below), chosen by tabs and by a `view` parameter in the
 address, so a view can be bookmarked ([ADR 0041](adr/0041-gui-views-are-chosen-by-the-url-fragment-and-each-reads-only-its-own-parameters.md)).
 More views follow as separate changes ([ADR 0032](adr/0032-the-admin-gui-runs-as-its-own-process-from-the-same-binary.md),
 [ADR 0035](adr/0035-the-admin-apis-time-series-are-read-from-the-decision-log-at-query-time.md)).
@@ -137,7 +137,35 @@ provider's status text, when it resets, and how old the reading is, from `GET /a
 not take is shown as unknown with the reason, never as a number; a percent the gateway clamped is marked; and the latest poll
 error is shown beside a fresh reading. With no quota source the view says how to add one ([Provider quota](routing.md#provider-quota)).
 
-Both views need only a `read` credential, use the same refresh rules as the query view, and fit a phone width.
+## The Flow view
+
+`#view=flow` draws one route the way the logo does: the requests come in on a trunk, pass the switch, and fan out into a
+track for each target. A track's width is its share of the trunk, so a target carrying most of the traffic is a thick track
+and a rare one is a thin line (never thinner than a visible line). It reads the same statistics as the Models view,
+`GET /admin/v1/stats`, twice and one after the other: the routes (for the picker and the trunk), then the chosen route grouped
+by target. Nothing new is asked of the gateway.
+
+The **Show** control picks what the widths mean:
+
+- **Traffic** (the default): a track is the requests that target *answered*, in one colour. What the route received and no
+  target answered is its own grey track, so the tracks add up to the trunk. A target that took part but answered nothing has
+  no track here; the view counts them and offers **Show Failures**.
+- **Failures**: a track is the attempts that *reached* the target, split into the part that succeeded and a hatched red part
+  that failed, with the failure rate written beside it. The trunk now counts attempts, not requests, because a request that
+  fails over makes more than one, and the view says so. A failed part ends at a cross. It is not joined to the target that
+  answered next, because the statistics count attempts per target and do not record which target followed which.
+
+The route is the busiest in the window by default; the **Key** filter narrows the figures to one client key, and the window is
+the last hour, day or week. The widest 12 targets are drawn and the rest are summed into one "N other targets" track (**Show
+all** draws every target). A table under the drawing lists every drawn track (answered, share, attempts, failures, failure
+rate) so nothing is carried by colour or width alone; on a phone the drawing's labels give way to that table. The route, key,
+window and perspective are in the address (`route`, `key`, `window`, `perspective`); each is read against a fixed list or the
+name pattern and a value that does not match is dropped, and a route with no traffic is replaced by the busiest, with a note.
+
+The figures cover the newest decisions only when the gateway reports `truncated`, and the view says so. Widths change smoothly
+when a refresh moves them, unless your system asks for reduced motion. It refreshes once a minute while the page is visible.
+
+Every view needs only a `read` credential, uses the same refresh rules as the query view, and fits a phone width.
 
 ## Run it
 
@@ -306,6 +334,21 @@ The threat model of `add-ui-decisions-and-quota-views` was checked against what 
 | Many tabs refresh a heavy read | the same rules as the query view, a cap of 500 rows, an opened decision does not refresh | `use-refreshed.ts` over `refresh.ts`; `decisions-view.test.tsx` |
 | A gateway with no ledger looks like "nothing happened" | a 404 is shown as "no decision log" | `decisions-view.test.tsx` |
 | The filter list falls behind the gateway's outcomes | a test fails when an outcome in `src/error.rs` is missing from the list | `tests/ui_outcomes.rs` |
+
+### The Flow view
+
+The threat model of `add-ui-flow-view` was checked against what was built; each row is held by a test:
+
+| Threat | Mitigation | Test |
+|---|---|---|
+| A crafted link sets the route or key to inject a parameter or markup | each value is read against the name pattern or a fixed list and dropped otherwise, sent URL-encoded, and shown as text | `flow-query.test.ts`, `flow-view.test.tsx` (`drops a hostile route and key`) |
+| A route, target or key name from the gateway contains markup | text nodes and SVG `<text>` only; no raw HTML anywhere in the view (the lint rule) | `flow-view.test.tsx` (`renders a route, target or key name ... as text`) |
+| A link for one view changes another, or the view reads another view's data | the view reads only its own parameters and only the statistics | `views.test.ts`, `flow-view.test.tsx` (every other read fails the test) |
+| The credential reaches the address | unchanged: it stays in memory and nothing here reads it | `views.test.ts` |
+| A page left open loads the ledger | the same refresh rules as the other views, the two reads one after the other so the heavy-read gate is held once, the statistics' own 50,000-decision cap | `flow-view.test.tsx` (hidden page, sequential reads, refusal), `refresh.test.ts` |
+| The drawing implies what the data does not say | no link from a failed part to another track; the unit (requests or attempts) is stated per perspective; `truncated` is stated | `flow-layout.test.ts`, `flow-view.test.tsx` |
+| A reader who cannot see colour or width misses a failing target | the failed part is hatched and carries its percentage, and every track is a row of text | `flow-view.test.tsx` (the table rows and the hatched, labelled part) |
+| A very large pool makes the drawing unreadable | at most 12 tracks plus a summed one; showing all is the user's choice | `flow-layout.test.ts`, `flow-view.test.tsx` |
 
 **Not closed:** the admin API has no per-credential rate limit, so a stolen or shared `read` credential can read as fast
 as it likes (bounded cost per call only), and many visible pages add up on the gateway. It is recorded as a gap in the
