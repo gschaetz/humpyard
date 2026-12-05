@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-labelledby="t d">
+<title id="t">humpyard: a route as a trunk, a switch and a track per target</title>
+<desc id="d">One route's traffic enters on the left, passes the switch and fans out into six tracks, each as wide as its share. A provider's key is rejected: its track turns to hatched red and the other tracks widen as requests fail over. Then the provider recovers. Figures are illustrative.</desc>
+<style>
+.bg{fill:#0f172a;stroke:#1d4ed8;stroke-width:3}
+.band{fill:none;stroke:#7dd3fc;stroke-linecap:butt}
+.band.fail{stroke:url(#hatch)}
+.trunk{fill:none;stroke:#64748b;opacity:.6}
+.ring{fill:#0f172a;stroke:#7dd3fc;stroke-width:3}
+.sw{fill:#f59e0b}.swr{fill:none;stroke:#f59e0b;stroke-width:3;opacity:.5}
+.name{font:15px ui-sans-serif,system-ui,sans-serif;fill:#e2e8f0}
+.det{font:12px ui-sans-serif,system-ui,sans-serif;fill:#94a3b8}.det.bad{fill:#ff8a80}
+.head{font:600 15px ui-sans-serif,system-ui,sans-serif;fill:#94a3b8}
+.cap{font:15px ui-sans-serif,system-ui,sans-serif;fill:#cbd5e1}
+.cross{fill:none;stroke:#ff8a80;stroke-width:2.5;stroke-linecap:round;opacity:0}
+.bad,.cap2{opacity:0}
+@keyframes w0{0%,28%{stroke-width:22px;transform:translateY(0px)}40%,72%{stroke-width:24px;transform:translateY(0px)}84%,100%{stroke-width:22px;transform:translateY(0px)}}.w0{animation:w0 12s ease-in-out infinite}@keyframes w1{0%,28%{stroke-width:16px;transform:translateY(0px)}40%,72%{stroke-width:17px;transform:translateY(0px)}84%,100%{stroke-width:16px;transform:translateY(0px)}}.w1{animation:w1 12s ease-in-out infinite}@keyframes w2{0%,28%{stroke-width:12px;transform:translateY(0px)}40%,72%{stroke-width:13px;transform:translateY(0px)}84%,100%{stroke-width:12px;transform:translateY(0px)}}.w2{animation:w2 12s ease-in-out infinite}@keyframes ok3{0%,28%{stroke-width:8px;transform:translateY(0px)}40%,72%{stroke-width:0px;transform:translateY(-4px)}84%,100%{stroke-width:8px;transform:translateY(0px)}}.ok3{animation:ok3 12s ease-in-out infinite}@keyframes fl3{0%,28%{stroke-width:0px;transform:translateY(4px)}40%,72%{stroke-width:8px;transform:translateY(0px)}84%,100%{stroke-width:0px;transform:translateY(4px)}}.fl3{animation:fl3 12s ease-in-out infinite}@keyframes w4{0%,28%{stroke-width:4px;transform:translateY(0px)}40%,72%{stroke-width:5px;transform:translateY(0px)}84%,100%{stroke-width:4px;transform:translateY(0px)}}.w4{animation:w4 12s ease-in-out infinite}@keyframes w5{0%,28%{stroke-width:2px;transform:translateY(0px)}40%,72%{stroke-width:3px;transform:translateY(0px)}84%,100%{stroke-width:2px;transform:translateY(0px)}}.w5{animation:w5 12s ease-in-out infinite}@keyframes cross{0%{opacity:0}37%{opacity:0}40%{opacity:1}72%{opacity:1}75%{opacity:0}100%{opacity:0}}.cross{animation:cross 12s linear infinite}@keyframes bad{0%{opacity:0}37%{opacity:0}40%{opacity:1}72%{opacity:1}75%{opacity:0}100%{opacity:0}}.bad{animation:bad 12s linear infinite}@keyframes good{0%{opacity:1}0%{opacity:0}0%{opacity:1}28%{opacity:1}31%{opacity:0}81%{opacity:0}84%{opacity:1}100%{opacity:1}100%{opacity:0}100%{opacity:1}}.good{animation:good 12s linear infinite}@keyframes cap2{0%{opacity:0}37%{opacity:0}40%{opacity:1}72%{opacity:1}75%{opacity:0}100%{opacity:0}}.cap2{animation:cap2 12s linear infinite}@keyframes cap1{0%{opacity:1}0%{opacity:0}0%{opacity:1}28%{opacity:1}31%{opacity:0}81%{opacity:0}84%{opacity:1}100%{opacity:1}100%{opacity:0}100%{opacity:1}}.cap1{animation:cap1 12s linear infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#0f172a"/><rect width="3" height="7" fill="#ff8a80"/></pattern></defs>
+<rect class="bg" x="2" y="2" width="956" height="436" rx="22"/>
+<text class="head" x="28" y="42">fast-pool · one route, one switch, a track per target</text>
+<path class="trunk" d="M28,233 L178,233" style="stroke-width:64px"/>
+<path class="band w0" d="M178,212.0 C304.0,212.0 304.0,98.0 430,98.0 L490,98.0" style="stroke-width:22px"/>
+<circle class="ring" cx="524" cy="98" r="7"/>
+<text class="name" x="546" y="95">groq-qwen3-8b</text>
+<path class="band w1" d="M178,231.0 C304.0,231.0 304.0,152.0 430,152.0 L490,152.0" style="stroke-width:16px"/>
+<circle class="ring" cx="524" cy="152" r="7"/>
+<text class="name" x="546" y="149">nvidia-nemotron-ultra</text>
+<path class="band w2" d="M178,245.0 C304.0,245.0 304.0,206.0 430,206.0 L490,206.0" style="stroke-width:12px"/>
+<circle class="ring" cx="524" cy="206" r="7"/>
+<text class="name" x="546" y="203">googleai-gemini-flash</text>
+<path class="band ok3" d="M178,255.0 C304.0,255.0 304.0,260.0 430,260.0 L490,260.0" style="stroke-width:8px"/>
+<path class="band fail fl3" d="M178,255.0 C304.0,255.0 304.0,260.0 430,260.0 L490,260.0" style="stroke-width:0px;transform:translateY(4px)"/>
+<circle class="ring" cx="524" cy="260" r="7"/>
+<text class="name" x="546" y="257">kilocode-free</text>
+<path class="band w4" d="M178,261.0 C304.0,261.0 304.0,314.0 430,314.0 L490,314.0" style="stroke-width:4px"/>
+<circle class="ring" cx="524" cy="314" r="7"/>
+<text class="name" x="546" y="311">openrouter-free</text>
+<path class="band w5" d="M178,264.0 C304.0,264.0 304.0,368.0 430,368.0 L490,368.0" style="stroke-width:2px"/>
+<circle class="ring" cx="524" cy="368" r="7"/>
+<text class="name" x="546" y="365">codestral-latest</text>
+<g class="cross"><path d="M496,255 l10,10 m-10,0 l10,-10"/></g>
+<text class="det good" x="546" y="273">answering</text>
+<text class="det bad" x="546" y="273">401 key rejected · every attempt failed</text>
+<circle class="swr" cx="178" cy="233" r="28"/><circle class="sw" cx="178" cy="233" r="18"/>
+<text class="cap cap1" x="28" y="414">Each request is sorted onto a track by what it is; a track is as wide as its share.</text>
+<text class="cap cap2" x="28" y="414">A provider rejects its key: the failed share is hatched and the rest of the pool takes the traffic.</text>
+</svg>
