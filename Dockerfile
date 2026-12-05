@@ -12,6 +12,7 @@ RUN npm ci --ignore-scripts
 COPY ui/index.html ui/tsconfig.json ui/vite.config.ts ./
 COPY ui/scripts ./scripts
 COPY ui/src ./src
+COPY ui/public ./public
 RUN npm run build
 
 FROM rust:1.99-bookworm AS build
