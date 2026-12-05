@@ -3,6 +3,7 @@ import { ApiError, createClient, type Client, type Principal } from "./api/clien
 import { createLocalClient, type ConnectInfo, type LocalClient } from "./api/local";
 import { clearCredential, loadCredential } from "./api/session";
 import { contractNotice } from "./api/version";
+import badge from "./assets/humpyard-badge.svg";
 import { DecisionsView } from "./decisions-view";
 import { FlowView } from "./flow-view";
 import { UpHome } from "./home";
@@ -143,6 +144,7 @@ export function App(props: { client?: Client; local?: LocalClient }) {
       return (
         <div class="shell">
           <header>
+            <img class="logo" src={badge} alt="" width="28" height="28" />
             <strong>humpyard admin</strong>
             <span class="who">{phase.principal.id}</span>
             <button type="button" onClick={signOut}>Sign out</button>
@@ -180,6 +182,7 @@ export function App(props: { client?: Client; local?: LocalClient }) {
       return (
         <div class="shell">
           <header>
+            <img class="logo" src={badge} alt="" width="28" height="28" />
             <strong>humpyard</strong>
           </header>
           <main>
