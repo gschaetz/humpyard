@@ -22,6 +22,12 @@ export type Grouping = (typeof GROUPINGS)[number];
 
 export const GROUPING_LABELS: Record<Grouping, string> = { target: "Target", endpoint: "Endpoint", provider: "Provider" };
 
+/**
+ * What a selected track may be called: name segments separated by `/`, since an endpoint is `provider/model` and a model id can
+ * itself contain `/`. Each segment is the same conservative pattern a route name is; at most four segments.
+ */
+export const PICK = /^[A-Za-z0-9._:-]{1,64}(?:\/[A-Za-z0-9._:-]{1,64}){0,3}$/;
+
 export interface FlowQuery {
   /** The route drawn; empty means the busiest route in the window. */
   route: string;
@@ -31,9 +37,11 @@ export interface FlowQuery {
   perspective: Perspective;
   /** What a track is. */
   by: Grouping;
+  /** The track selected, by name; empty means none. */
+  pick: string;
 }
 
-export const DEFAULT_FLOW: FlowQuery = { route: "", key: "", window: "24h", perspective: "traffic", by: "target" };
+export const DEFAULT_FLOW: FlowQuery = { route: "", key: "", window: "24h", perspective: "traffic", by: "target", pick: "" };
 
 function name(value: string | null): string {
   return value !== null && NAME.test(value) ? value : "";
@@ -48,6 +56,7 @@ export function parseFlow(fragment: string): FlowQuery {
     window: FLOW_WINDOWS.find((w) => w === params.get("window")) ?? DEFAULT_FLOW.window,
     perspective: PERSPECTIVES.find((p) => p === params.get("perspective")) ?? DEFAULT_FLOW.perspective,
     by: GROUPINGS.find((g) => g === params.get("by")) ?? DEFAULT_FLOW.by,
+    pick: ((value) => (value !== null && PICK.test(value) ? value : ""))(params.get("pick")),
   };
 }
 
@@ -59,5 +68,6 @@ export function serialiseFlow(query: FlowQuery): string {
   if (query.window !== DEFAULT_FLOW.window) params.set("window", query.window);
   if (query.perspective !== DEFAULT_FLOW.perspective) params.set("perspective", query.perspective);
   if (query.by !== DEFAULT_FLOW.by) params.set("by", query.by);
+  if (query.pick !== "") params.set("pick", query.pick);
   return params.toString();
 }

@@ -1,12 +1,15 @@
 import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import type { Client } from "./api/client";
-import { NAME } from "./decisions-query";
+import { ApiError, type Client, type Decision } from "./api/client";
+import { DecisionsTable } from "./decision-rows";
+import { DEFAULT_DECISIONS, NAME, SINCE_MS, serialiseDecisions } from "./decisions-query";
+import { decisionsFor } from "./flow-decisions";
 import { clock } from "./format";
 import { loadFlow, readGrouping, type FlowData } from "./flow-data";
-import { flowGroups, modelOf, NOUNS } from "./flow-group";
+import { flowGroups, modelOf, NOUNS, type FlowGroup } from "./flow-group";
 import { layoutFlow, type Layout, type Track } from "./flow-layout";
-import { DEFAULT_FLOW, FLOW_WINDOWS, GROUPINGS, GROUPING_LABELS, PERSPECTIVES, PERSPECTIVE_LABELS, parseFlow, serialiseFlow, type FlowQuery, type Grouping } from "./flow-query";
+import { pressed, sortRows, type Figures, type Sort, type SortKey } from "./flow-sort";
+import { DEFAULT_FLOW, FLOW_WINDOWS, GROUPINGS, GROUPING_LABELS, PERSPECTIVES, PERSPECTIVE_LABELS, PICK, parseFlow, serialiseFlow, type FlowQuery, type Grouping } from "./flow-query";
 import { REFRESH_MS } from "./query";
 import { useRefreshed } from "./use-refreshed";
 
@@ -20,7 +23,9 @@ function useFlowQuery(): [FlowQuery, (change: Partial<FlowQuery>) => void] {
   }, []);
   const change = (patch: Partial<FlowQuery>) => {
     setQuery((current) => {
-      const next = { ...current, ...patch };
+      // A selection belongs to the route, grouping, window and key it was made in: change one and it goes.
+      const moved = patch.pick === undefined && (patch.route !== undefined || patch.by !== undefined || patch.window !== undefined || patch.key !== undefined);
+      const next = { ...current, ...patch, ...(moved ? { pick: "" } : {}) };
       window.history.replaceState(null, "", `#${serialiseFlow(next)}`);
       return next;
     });
@@ -122,7 +127,7 @@ function Label(props: { track: Track; layout: Layout; y: number; noun: Noun }) {
  * Failures the failed part is a hatched band beside the one that succeeded; it ends at a cross, because the statistics do
  * not say which target an attempt went on to. Every figure is also in the table below, and names are text nodes.
  */
-function Diagram(props: { layout: Layout; route: string; window: string; by: Grouping }) {
+function Diagram(props: { layout: Layout; route: string; window: string; by: Grouping; pick: string; onPick: (id: string) => void }) {
   const noun = NOUNS[props.by];
   const { layout } = props;
   const { placed, trunk, mid, height } = place(layout.tracks);
@@ -145,8 +150,11 @@ function Diagram(props: { layout: Layout; route: string; window: string; by: Gro
         const failedWidth = track.failedWidth;
         const okWidth = track.width - failedWidth;
         const muted = track.kind !== "target";
+        // The drawing is an image to assistive technology, so selecting here is for the pointer; the table has the buttons.
+        const pickable = track.kind === "target" && PICK.test(track.id);
+        const picked = pickable && track.id === props.pick;
         return (
-          <g key={track.id}>
+          <g key={track.id} class={picked ? "flow-track flow-picked" : pickable ? "flow-track flow-pickable" : "flow-track"} onClick={pickable ? () => { props.onPick(track.id); } : undefined}>
             <title>{title(track, noun)}</title>
             <Band d={d} width={okWidth} dy={-failedWidth / 2} muted={muted} />
             <Band d={d} width={failedWidth} dy={okWidth / 2} failed />
@@ -164,23 +172,82 @@ function Diagram(props: { layout: Layout; route: string; window: string; by: Gro
   );
 }
 
-function Table(props: { layout: Layout; by: Grouping }) {
-  const { layout } = props;
+/** A row's figures for sorting, as the table shows them: a dash is no figure. */
+function figuresOf(t: Track): Figures {
+  const none = t.kind === "unanswered";
+  return {
+    name: title(t, NOUNS.target),
+    answered: none ? null : t.answered,
+    share: t.share,
+    attempts: none ? null : t.attempts,
+    failures: none ? null : t.failures,
+    rate: none || t.attempts === 0 ? null : t.failures / t.attempts,
+  };
+}
+
+function memberFigures(m: FlowGroup, trunk: number, traffic: boolean): Figures {
+  return {
+    name: modelOf(m.group),
+    answered: m.answered,
+    share: trunk > 0 ? (traffic ? m.answered : m.attempts) / trunk : 0,
+    attempts: m.attempts,
+    failures: m.failures,
+    rate: m.attempts === 0 ? null : m.failures / m.attempts,
+  };
+}
+
+const COLUMNS: readonly { key: SortKey; label: (by: Grouping) => string }[] = [
+  { key: "name", label: (by) => GROUPING_LABELS[by] },
+  { key: "answered", label: () => "Answered" },
+  { key: "share", label: () => "Share" },
+  { key: "attempts", label: () => "Attempts" },
+  { key: "failures", label: () => "Failures" },
+  { key: "rate", label: () => "Failure rate" },
+];
+
+function ariaSort(sort: Sort | null, key: SortKey): "ascending" | "descending" | "none" {
+  return sort?.by !== key ? "none" : sort.descending ? "descending" : "ascending";
+}
+
+function Table(props: { layout: Layout; by: Grouping; sort: Sort | null; onSort: (key: SortKey) => void; onResetSort: () => void; pick: string; onPick: (id: string) => void }) {
+  const { layout, sort } = props;
   const noun = NOUNS[props.by];
-  const rows = layout.tracks;
+  const traffic = layout.perspective === "traffic";
+  const rows = sortRows(layout.tracks, figuresOf, sort);
   return (
     <table class="flow-table">
       <caption class="muted">
         Each track as text. In {PERSPECTIVE_LABELS[layout.perspective]}, share is of the {layout.trunk.toString()} {layout.unit} on the trunk.
+        {sort !== null && (
+          <>
+            {" "}The drawing keeps its own order.{" "}
+            <button type="button" onClick={props.onResetSort}>Back to the drawing's order</button>
+          </>
+        )}
       </caption>
       <thead>
-        <tr><th>{GROUPING_LABELS[props.by]}</th><th>Answered</th><th>Share</th><th>Attempts</th><th>Failures</th><th>Failure rate</th></tr>
+        <tr>
+          {COLUMNS.map((c) => (
+            <th key={c.key} aria-sort={ariaSort(sort, c.key)}>
+              <button type="button" class="sort" onClick={() => { props.onSort(c.key); }}>
+                {c.label(props.by)}
+                {sort?.by === c.key && <span aria-hidden="true">{sort.descending ? " ↓" : " ↑"}</span>}
+              </button>
+            </th>
+          ))}
+        </tr>
       </thead>
       <tbody>
         {rows.map((t) => (
           <Fragment key={t.id}>
             <tr>
-              <th scope="row">{title(t, noun)}</th>
+              <th scope="row">
+                {t.kind === "target" && PICK.test(t.id) ? (
+                  <button type="button" class="pick" aria-pressed={t.id === props.pick} title={`Show the decisions behind ${t.id}`} onClick={() => { props.onPick(t.id); }}>{t.id}</button>
+                ) : (
+                  title(t, noun)
+                )}
+              </th>
               <td data-label="Answered">{t.kind === "unanswered" ? "none" : t.answered.toString()}</td>
               <td data-label="Share">{percent(t.share)}</td>
               <td data-label="Attempts">{t.kind === "unanswered" ? "—" : t.attempts.toString()}</td>
@@ -188,11 +255,11 @@ function Table(props: { layout: Layout; by: Grouping }) {
               <td data-label="Failure rate">{t.kind === "unanswered" || t.attempts === 0 ? "—" : percent(t.failures / t.attempts)}</td>
             </tr>
             {/* A provider's endpoints, so what its track merges is still written down. */}
-            {t.members.map((m) => (
+            {sortRows(t.members, (m) => memberFigures(m, layout.trunk, traffic), sort).map((m) => (
               <tr key={m.group} class="flow-member">
                 <th scope="row">{modelOf(m.group)}</th>
                 <td data-label="Answered">{m.answered.toString()}</td>
-                <td data-label="Share">{percent(layout.trunk > 0 ? (layout.perspective === "traffic" ? m.answered : m.attempts) / layout.trunk : 0)}</td>
+                <td data-label="Share">{percent(layout.trunk > 0 ? (traffic ? m.answered : m.attempts) / layout.trunk : 0)}</td>
                 <td data-label="Attempts">{m.attempts.toString()}</td>
                 <td data-label="Failures">{m.failures.toString()}</td>
                 <td data-label="Failure rate">{m.attempts === 0 ? "—" : percent(m.failures / m.attempts)}</td>
@@ -202,6 +269,71 @@ function Table(props: { layout: Layout; by: Grouping }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** The most decisions the gateway returns in one read: the page asks for all of them and says so when they were all used. */
+const READ_LIMIT = 500;
+
+type Behind = { log: false } | { log: true; rows: Decision[] };
+
+/**
+ * The decisions behind a selected track. It exists only while a track is selected, so nothing is read until then: one read of
+ * the newest decisions of the route, key and window on the page, kept to the ones the track took part in. The gateway cannot
+ * filter by track, so what is shown is what was read, and the list says when that was everything it could ask for.
+ */
+function Behind(props: { client: Client; route: string; key_: string; window: (typeof FLOW_WINDOWS)[number]; by: Grouping; pick: string; onClear: () => void; onRefused: () => void }) {
+  const { client, route, window: span, by, pick } = props;
+  const read = useRefreshed<Behind>(
+    async (signal) => {
+      try {
+        const rows = await client.decisions({ route, key: props.key_ === "" ? undefined : props.key_, sinceMs: Date.now() - SINCE_MS[span], limit: READ_LIMIT }, { signal });
+        return { log: true, rows };
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 404) return { log: false };
+        throw failure;
+      }
+    },
+    JSON.stringify({ route, key: props.key_, span }),
+    REFRESH_MS["1m"],
+    props.onRefused,
+  );
+  const { data, failure } = read;
+  const rows = data !== null && data.value.log ? data.value.rows : [];
+  const matched = decisionsFor(rows, by, pick);
+  const wider = `#${serialiseDecisions({ ...DEFAULT_DECISIONS, route, key: props.key_, since: span })}`;
+  return (
+    <section class="flow-behind" aria-label={`Decisions behind ${pick}`}>
+      <h3>
+        Decisions behind {pick}{" "}
+        <button type="button" onClick={props.onClear}>Clear selection</button>
+      </h3>
+      {data === null && failure === null && <p class="status">Loading…</p>}
+      {failure !== null && (
+        <p role="alert" class="error">
+          {failure.message}
+          {data !== null && ` What is shown is out of date: it is from ${clock(data.at)}.`}
+        </p>
+      )}
+      {data !== null && !data.value.log && <p class="status">This gateway keeps no decision log, so there is nothing to show.</p>}
+      {data !== null && data.value.log && (
+        <div class={failure === null ? "" : "stale"}>
+          <p class="muted">
+            {matched.length === 0
+              ? `None of the newest ${rows.length.toString()} decisions of ${route} in the last ${span} involve ${pick}.`
+              : `${matched.length.toString()} of the newest ${rows.length.toString()} decisions of ${route} in the last ${span} involve ${pick}.`}
+            {" "}A track took part when it served the request or was attempted.
+          </p>
+          {rows.length >= READ_LIMIT && (
+            <p role="status" class="notice">
+              This covers only the newest {READ_LIMIT.toString()} decisions of the route, the most the gateway returns, so older ones are not here.{" "}
+              <a href={wider}>Search the Decisions view for the route and window</a>
+            </p>
+          )}
+          {matched.length > 0 && <DecisionsTable decisions={matched} zone="local" open={(request) => `#${serialiseDecisions({ ...DEFAULT_DECISIONS, request })}`} />}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -261,17 +393,26 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
   const { client } = props;
   const [query, change] = useFlowQuery();
   const [showAll, setShowAll] = useState(false);
-  // Endpoint and Provider are drawn from the same read, so the key follows what is asked of the gateway, not the grouping.
-  const read = useRefreshed<FlowData>((signal) => loadFlow(client, query, signal), JSON.stringify({ ...query, by: readGrouping(query.by) }), REFRESH_MS["1m"], props.onRefused);
+  // How the table is ordered is a reading preference: it lives here and not in the address, and it changes no request.
+  const [sort, setSort] = useState<Sort | null>(null);
+  // Endpoint and Provider are drawn from the same read, so the key follows what is asked of the gateway, not the grouping, and a
+  // selected track changes nothing the statistics are asked.
+  const read = useRefreshed<FlowData>((signal) => loadFlow(client, query, signal), JSON.stringify({ ...query, by: readGrouping(query.by), pick: "" }), REFRESH_MS["1m"], props.onRefused);
   const { data, failure } = read;
   const flow = data?.value ?? null;
   // What the figures on the page are grouped by: what was read, until the read for the chosen grouping lands.
   const drawnBy: Grouping = flow === null ? query.by : flow.grouping === "target" ? "target" : query.by === "target" ? "endpoint" : query.by;
   const noun = NOUNS[drawnBy];
-  const layout = flow === null ? null : layoutFlow(flow.requests, flowGroups(flow.targets, drawnBy), query.perspective, showAll);
+  const groups = flow === null ? [] : flowGroups(flow.targets, drawnBy);
+  const layout = flow === null ? null : layoutFlow(flow.requests, groups, query.perspective, showAll);
   const longer = FLOW_WINDOWS.filter((w) => FLOW_WINDOWS.indexOf(w) > FLOW_WINDOWS.indexOf(query.window));
   // The figures on the page belong to the window and key they were read for, which is not the query's until the new read lands.
   const pending = flow !== null && (flow.window !== query.window || flow.key !== query.key || flow.grouping !== readGrouping(query.by));
+  // A selection is kept only while it names a track of the figures shown (whatever the perspective): one that does not is
+  // dropped, no decisions are read for it, and the page says so.
+  const picking = query.pick !== "" && flow !== null && flow.route !== "" && !pending;
+  const picked = picking && groups.some((g) => g.group === query.pick);
+  const choose = (id: string) => { change({ pick: id === query.pick ? "" : id }); };
 
   return (
     <section class="flow-view">
@@ -327,8 +468,8 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
             <p class="status">No target answered a request on this route in the last {query.window}.</p>
           ) : (
             <>
-              <Diagram layout={layout} route={flow.route} window={flow.window} by={drawnBy} />
-              <Table layout={layout} by={drawnBy} />
+              <Diagram layout={layout} route={flow.route} window={flow.window} by={drawnBy} pick={picked ? query.pick : ""} onPick={choose} />
+              <Table layout={layout} by={drawnBy} sort={sort} onSort={(key) => { setSort((current) => pressed(current, key)); }} onResetSort={() => { setSort(null); }} pick={picked ? query.pick : ""} onPick={choose} />
               {(layout.hidden > 0 || showAll) && layout.all.length > 12 && (
                 <p class="muted">
                   <button type="button" onClick={() => { setShowAll(!showAll); }}>
@@ -337,6 +478,15 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
                 </p>
               )}
             </>
+          )}
+          {picking && !picked && (
+            <p role="status" class="notice">
+              {query.pick} is not one of these figures, so no decisions are shown for it.{" "}
+              <button type="button" onClick={() => { change({ pick: "" }); }}>Clear</button>
+            </p>
+          )}
+          {picked && (
+            <Behind client={client} route={flow.route} key_={flow.key} window={flow.window} by={drawnBy} pick={query.pick} onClear={() => { change({ pick: "" }); }} onRefused={props.onRefused} />
           )}
         </div>
       )}
