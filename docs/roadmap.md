@@ -4,7 +4,7 @@ What has shipped, what is being built, and what comes next, at a glance. The det
 lives in the [component status table](architecture.md#component-status), the OpenSpec change named
 in it, and the [decision records](adr/README.md). Update this page in the same PR as the change.
 
-Last updated: 2026-12-05. Latest release: 0.38.1. Community: [Discord](https://discord.gg/qfTGr7KTfq) for questions and feedback; GitHub issues for bugs and requests.
+Last updated: 2026-12-05. Latest release: 0.39.0. Community: [Discord](https://discord.gg/qfTGr7KTfq) for questions and feedback; GitHub issues for bugs and requests.
 
 ## Where routing is going
 
@@ -85,6 +85,7 @@ route when it cannot decide. Steps 3 to 5 are the most useful place to help; see
 | 0.37.1 | 2026-12-04 | **A fix to one metric label.** `humpyard_config_writes_total` counted a write request with a malformed body, an oversized body or an invalid edit under `other`; it now counts them as `invalid`, as the API guide says. Found by running the real binary against a temp config file. No configuration change and no schema change. |
 | 0.38.0 | 2026-12-05 | **A Flow view in the admin page.** `#view=flow` draws one route the way the logo does: the requests come in on a trunk, pass the switch and fan out into a track per target, each as wide as its share. Two perspectives: **Traffic** (a track is the requests that target answered, with a grey track for what nothing answered) and **Failures** (a track is the attempts that reached the target, with the failed part hatched and labelled, so a pool member that answers every attempt with an error stands out beside its healthy neighbours). A route picker, a key filter and a window (1h, 24h, 7d); the widest 12 targets are drawn and the rest are summed; a table gives the same figures as text; widths glide between refreshes unless your system asks for reduced motion. It reads the administrative statistics as they are, so **there is no gateway, API, configuration or schema change**: the page is embedded in the binary, which is why it needs a release. |
 | 0.38.1 | 2026-12-05 | **Fixes to the Flow view, and the mark in the admin page.** Changing the Flow view's window or key now keeps the route you are looking at: the busiest route differs from window to window, so going from 24h to 7d swapped the picture for another route and looked like missing data. The figures are named for the window and key they were read for, and the page says so while a newer read is on its way. The trunk's label is no longer cut off when one target carries the whole route. The page also shows the humpyard mark in its header and as its favicon. UI only: no gateway, API, configuration or schema change (the page is embedded in the binary, which is why it needs a release). |
+| 0.39.0 | 2026-12-05 | **Group the Flow view by target, endpoint or provider.** A new Group by control on the Flow view (fragment parameter `by`): Target as before, Endpoint (provider/model), or Provider, which sums a provider's endpoints so a dead provider key shows as one fat red track instead of many thin ones. The table for Provider lists each provider's endpoints under its row. UI only: no gateway, API, configuration or schema change (Endpoint reads the existing `group_by=endpoint` statistics). Also fixes the Docker image, which lacked the page's favicon. |
 
 ## Building now
 
