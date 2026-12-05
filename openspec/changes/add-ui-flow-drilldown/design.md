@@ -27,6 +27,8 @@ The Flow view (`add-ui-flow-view`, `fix-ui-flow-window-switch`, `add-ui-flow-gro
 
 **Selection lifetime.** Changing the route, the grouping, the window or the key clears `pick` in the same fragment change (the controls' change handler already builds the next query). On load, a `pick` that matches no track of the figures shown is dropped and the page says "That track is not in these figures"; no decisions are read for it. A track that disappears at a refresh does the same.
 
+**A sort for the Flow table, apart from the drawing.** The table gets sortable headers built like the Models table's (`sortRows`, a header button with `aria-sort`), over the figures already held, so a sort makes no request. The layout step still picks and orders the drawn tracks (busiest first, at most 12, the rest summed) before any sort; the table sorts those rows for reading, and a note beside the table says the drawing keeps its order. In the Provider grouping a sort orders the provider rows and each provider's members stay beneath it, ordered by the same column. The sort lives in component state, not the fragment: it is a reading preference, and a link should reproduce what is shown, not how the reader orders it. The default is the drawing's own order, so nothing changes until a header is pressed.
+
 ## Threat model
 
 No new trust boundary: the decisions endpoint is read with the `read` scope the page already has, with parameters (`route`, `key`, `since_ms`, `limit`) built by the page from values already validated. The new untrusted input is `pick`.
@@ -37,6 +39,7 @@ No new trust boundary: the decisions endpoint is read with the `read` scope the 
 | A crafted link makes the page read the ledger on load | a `pick` that names no track on the page makes no read; a matching one reads once, at the API's own cap, behind the same refresh rules | `flow-view.test.tsx` (no pick means no read; unknown pick means no read) |
 | A provider's failure message contains markup | rendered as text by the shared rows | `decisions-view.test.tsx`, `flow-view.test.tsx` |
 | The list is read as complete when it is not | it states matched out of read, and that it covers only the newest decisions when the limit was hit | `flow-view.test.tsx` (limit reached, none matched) |
+| A sort misleads by reordering a capped list | the table holds every drawn row (the cap is applied before it), the drawing is unchanged, a note says so | `flow-view.test.tsx` (sort leaves the drawing's order and tracks alone) |
 | An open page refreshes the ledger read forever | the same refresh rules as the other views | `refresh.test.ts`, `flow-view.test.tsx` (hidden page) |
 
 No threat is left without a mitigation.

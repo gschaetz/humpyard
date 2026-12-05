@@ -2,7 +2,7 @@
 
 ## Why
 
-The Flow view shows that a track is red (a provider's key rejected, a target failing 90% of the time) but not why. The evidence is in the decision log: each failed attempt carries the provider's own message. Today the operator has to leave the view, open Decisions and work out the filters by hand. Opening the decisions behind a track, one click from the picture, turns the Flow view from "something is wrong here" into "this is what went wrong".
+The Flow view shows that a track is red (a provider's key rejected, a target failing 90% of the time) but not why. The evidence is in the decision log: each failed attempt carries the provider's own message. Today the operator has to leave the view, open Decisions and work out the filters by hand. Opening the decisions behind a track, one click from the picture, turns the Flow view from "something is wrong here" into "this is what went wrong". Finding the worst track among many is also easier in the table sorted by failure rate than by reading widths.
 
 ## What Changes
 
@@ -11,6 +11,7 @@ The Flow view shows that a track is red (a provider's key rejected, a target fai
 - The decisions are read **only when a track is selected**, with one read of the existing `GET /admin/v1/decisions`, filtered by the route, the key and the window (`since_ms`); the track itself is matched in the page against each decision's served target and attempts (the endpoint has no target, endpoint or provider filter).
 - The selection is cleared when the route, the grouping, the window or the key changes, and a `pick` that names no track on the page is dropped with a note.
 - The "N others" track cannot be selected (it is not one name).
+- The Flow view's table can be **sorted** by any of its columns (the Models table already can). The sort orders the table only: the drawing keeps its order, which is traffic, and its 12-track cap is chosen before any sort. In the Provider grouping the providers are sorted and each keeps its endpoints beneath it. The sort is a reading preference and is not kept in the address.
 
 **No gateway, API or configuration change.** UI only.
 
@@ -32,6 +33,6 @@ None.
 
 ## Impact
 
-- Code: `ui/src/flow-query.ts` (`pick`), `flow-view.tsx`, a new `flow-decisions.ts` (matching) and a small view for the list, shared rows from `decisions-view.tsx`, and their tests. Needs a release to ship (the page is embedded in the binary).
+- Code: `ui/src/flow-query.ts` (`pick`), a table sort for the Flow table (reusing the Models table's sort headers where they fit), `flow-view.tsx`, a new `flow-decisions.ts` (matching) and a small view for the list, shared rows from `decisions-view.tsx`, and their tests. Needs a release to ship (the page is embedded in the binary).
 - Docs: `docs/admin-gui.md` (the Flow view section and its threat model check), `docs/architecture.md`, `docs/roadmap.md`, `docs/performance.md`.
 - Gateway: none. It reads `GET /admin/v1/decisions`, which the Decisions view already reads, with the `read` scope.

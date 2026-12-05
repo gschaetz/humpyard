@@ -51,3 +51,18 @@ The list SHALL state how many decisions it shows, and when the read returned its
 #### Scenario: Nothing matched
 - **WHEN** no decision read involves the track
 - **THEN** the page says none of the newest decisions of the route did, and does not say none exist
+
+### Requirement: The Flow table can be sorted without changing the drawing
+The Flow view's table SHALL let the user sort its rows by any column, by a header that is a button operable by keyboard and that states its sort direction to assistive technology. Sorting SHALL change only the order of the table's rows: the drawing's tracks, their order and the choice of which tracks are drawn SHALL NOT change. In the Provider grouping the providers SHALL be sorted and each provider's endpoints SHALL stay directly beneath it. The sort SHALL NOT be kept in the address.
+
+#### Scenario: Sorting by failure rate
+- **WHEN** the user sorts the table by the failure rate, highest first
+- **THEN** the rows are in that order and the drawing is unchanged
+
+#### Scenario: Sorting providers keeps their endpoints with them
+- **WHEN** the Provider grouping is shown and the table is sorted by attempts
+- **THEN** the providers are in that order and each one's endpoint rows follow it
+
+#### Scenario: The sort is not a link
+- **WHEN** the table is sorted and the address is read
+- **THEN** it holds no sort parameter

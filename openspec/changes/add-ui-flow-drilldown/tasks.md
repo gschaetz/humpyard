@@ -13,6 +13,8 @@
 - [ ] 2.3 The list below the flow: matched out of read, the "newest decisions only" note when the limit was hit with a link to the Decisions view, the "none of the newest decisions" empty state, a failure message shown as text, phone layout; verify with tests and by rendering the real component with live data at desktop and 360 px widths
 - [ ] 2.4 Hostile and edge cases: a hostile track name and failure message are text; a read that fails shows the error and leaves the flow; a decision with no attempts and no `served`; verify with tests
 
+- [ ] 2.5 The Flow table's sort: sortable headers (buttons with `aria-sort`, keyboard operable), the drawing untouched, providers sorted with their endpoints beneath them, the note about the drawing's order, state kept out of the address; verify with `flow-view.test.tsx` (each column both ways, the drawing unchanged, members stay under their provider, no request made, no fragment change) and a pure sort test
+
 ## 3. Documentation, guards and checks
 
 - [ ] 3.1 `docs/admin-gui.md`: the selectable track, what the list covers and does not, and the new rows in the "Flow view" threat model check
