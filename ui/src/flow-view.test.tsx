@@ -102,6 +102,32 @@ describe("the Flow view", () => {
   });
 });
 
+describe("the drawing's frame", () => {
+  it("keeps the trunk and its label inside the picture when one target carries the whole route", async () => {
+    const one: Client["stats"] = (q: StatsQuery = {}) =>
+      Promise.resolve(q.groupBy === "route" ? stats(group("solo", { requests: 154 })) : stats(group("only", { answered: 154, attempts: 154, failures: 0 })));
+    const { container } = show(client(one));
+    await screen.findByRole("table");
+    for (const perspective of ["traffic", "failures"] as const) {
+      fireEvent.change(screen.getByLabelText("Show"), { target: { value: perspective } });
+      await waitFor(() => { expect(container.querySelector("svg.flow")).toBeTruthy(); });
+      const svg = container.querySelector("svg.flow");
+      const height = Number(svg?.getAttribute("viewBox")?.split(" ")[3]);
+      const trunk = container.querySelector("path.flow-muted");
+      const mid = Number(/^M[\d.]+,([\d.]+)/.exec(trunk?.getAttribute("d") ?? "")?.[1]);
+      const half = Number.parseFloat(trunk?.getAttribute("style")?.match(/stroke-width:\s*([\d.]+)/)?.[1] ?? "0") / 2;
+      expect(mid - half).toBeGreaterThanOrEqual(0);
+      expect(mid + half).toBeLessThanOrEqual(height);
+      // Every line of text is inside the picture too, the trunk's two-line label included.
+      for (const text of Array.from(container.querySelectorAll("svg.flow text"))) {
+        const y = Number(text.getAttribute("y"));
+        expect(y).toBeGreaterThanOrEqual(12);
+        expect(y).toBeLessThanOrEqual(height);
+      }
+    }
+  });
+});
+
 describe("what the Flow view will not do with untrusted text", () => {
   it("drops a hostile route and key from the fragment and sends neither", async () => {
     const hostile = encodeURIComponent("<img src=x onerror=alert(1)>");

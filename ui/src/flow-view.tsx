@@ -36,6 +36,8 @@ const LABEL_X = 516;
 const SLOT_MIN = 32;
 const SLOT_GAP = 8;
 const PAD = 16;
+/** Room above the trunk for its two-line label, so a route with a single thick track is not drawn off the top. */
+const LABEL_SPACE = 44;
 const NAME_CHARS = 34;
 
 function percent(share: number): string {
@@ -62,13 +64,16 @@ interface Placed {
 }
 
 /** Stacks the tracks inside the trunk's thickness at the switch and gives each its own row on the right. */
-function place(tracks: readonly Track[]): { placed: Placed[]; trunk: number; height: number } {
+function place(tracks: readonly Track[]): { placed: Placed[]; trunk: number; mid: number; height: number } {
   const trunk = tracks.reduce((sum, t) => sum + t.width, 0);
   const rows = tracks.map((t) => Math.max(SLOT_MIN, t.width + SLOT_GAP));
-  const height = rows.reduce((sum, r) => sum + r, 0) + 2 * PAD;
-  const mid = height / 2;
+  const rowsHeight = rows.reduce((sum, r) => sum + r, 0);
+  // The trunk's centre line: the middle of the rows, unless the trunk is so thick (one track carrying everything) that
+  // its label would then sit above the drawing.
+  const mid = Math.max(rowsHeight / 2, trunk / 2 + LABEL_SPACE) + PAD;
+  const height = mid + Math.max(rowsHeight / 2, trunk / 2) + PAD;
   let packed = mid - trunk / 2;
-  let top = PAD;
+  let top = mid - rowsHeight / 2;
   const placed = tracks.map((track, i) => {
     const row = rows[i] ?? SLOT_MIN;
     const item = { track, from: packed + track.width / 2, to: top + row / 2 };
@@ -76,7 +81,7 @@ function place(tracks: readonly Track[]): { placed: Placed[]; trunk: number; hei
     top += row;
     return item;
   });
-  return { placed, trunk, height };
+  return { placed, trunk, mid, height };
 }
 
 function curve(from: number, to: number): string {
@@ -114,8 +119,7 @@ function Label(props: { track: Track; layout: Layout; y: number }) {
  */
 function Diagram(props: { layout: Layout; route: string; window: string }) {
   const { layout } = props;
-  const { placed, trunk, height } = place(layout.tracks);
-  const mid = height / 2;
+  const { placed, trunk, mid, height } = place(layout.tracks);
   const name = `${props.route}: ${layout.trunk.toString()} ${layout.unit} in the last ${props.window}, drawn as ${layout.tracks.length.toString()} tracks (${PERSPECTIVE_LABELS[layout.perspective]}). The table below has the figures.`;
   return (
     <svg class="flow" viewBox={`0 0 ${WIDTH.toString()} ${height.toFixed(0)}`} role="img" aria-label={name}>
