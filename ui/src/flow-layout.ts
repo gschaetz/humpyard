@@ -10,7 +10,7 @@
  *   sum of the attempts. The statistics do not say which target an attempt went on to, so a failed part is only a part: nothing
  *   here links it to another track.
  */
-import type { StatsGroup } from "./api/client";
+import type { FlowGroup } from "./flow-group";
 import type { Perspective } from "./flow-query";
 
 /** How many targets are drawn before the rest are summed into one track. */
@@ -41,6 +41,8 @@ export interface Track {
   answered: number;
   attempts: number;
   failures: number;
+  /** For a provider track: the endpoints it sums, for the table. Empty for every other kind of track. */
+  members: readonly FlowGroup[];
 }
 
 export interface Layout {
@@ -67,10 +69,11 @@ function px(value: number, trunk: number): number {
 type Raw = Pick<Track, "answered" | "attempts" | "failures">;
 const NO_RAW: Raw = { answered: 0, attempts: 0, failures: 0 };
 
-function track(id: string, kind: Track["kind"], ok: number, failed: number, trunk: number, raw: Raw, count = 1): Track {
+function track(id: string, kind: Track["kind"], ok: number, failed: number, trunk: number, raw: Raw, count = 1, members: readonly FlowGroup[] = []): Track {
   const value = ok + failed;
   return {
     ...raw,
+    members,
     id,
     kind,
     value,
@@ -87,11 +90,12 @@ function track(id: string, kind: Track["kind"], ok: number, failed: number, trun
  * The layout of one route. `trunkRequests` is the route's request count over the same window and key; `groups` is
  * `group_by=target` for that route. `showAll` draws every target instead of the widest `MAX_TRACKS`.
  */
-export function layoutFlow(trunkRequests: number, groups: readonly StatsGroup[], perspective: Perspective, showAll = false): Layout {
+export function layoutFlow(trunkRequests: number, groups: readonly FlowGroup[], perspective: Perspective, showAll = false): Layout {
   const traffic = perspective === "traffic";
   const targets = groups.map((g) => ({
     id: g.group,
     raw: { answered: g.answered, attempts: g.attempts, failures: g.failures },
+    members: g.members ?? [],
     ok: traffic ? g.answered : g.attempts - g.failures,
     failed: traffic ? 0 : g.failures,
   }));
@@ -101,7 +105,7 @@ export function layoutFlow(trunkRequests: number, groups: readonly StatsGroup[],
   const trunk = traffic ? Math.max(trunkRequests, answered) : answered;
 
   const all = measured
-    .map((t) => track(t.id, "target", t.ok, t.failed, trunk, t.raw))
+    .map((t) => track(t.id, "target", t.ok, t.failed, trunk, t.raw, 1, t.members))
     .sort((a, b) => b.value - a.value || a.id.localeCompare(b.id));
 
   const drawn = showAll ? all : all.slice(0, MAX_TRACKS);

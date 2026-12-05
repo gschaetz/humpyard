@@ -196,3 +196,6 @@ svg.flow { width: 100%; height: auto; display: block; margin: 0.5rem 0; }
   .flow-table td, .flow-table th { border-bottom: 0; padding: 0.1rem 0; }
   .flow-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
 }
+/* A provider's endpoints under its row in the Flow table. */
+.flow-member th { padding-left: 1.5rem; font-weight: 400; color: var(--muted); }
+.flow-member td { color: var(--muted); }
