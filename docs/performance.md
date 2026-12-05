@@ -625,3 +625,23 @@ window, `curl` total time in seconds, route `fast-thinker-public`.
 Limits: the live ledger is small, so these times are dominated by the network and say nothing about the cost on a large ledger; Runs 4, 11
 and 13 measure that for the same read. Switching between Endpoint and Provider makes no read at all, and a refresh is still two reads.
 
+
+## Run 16: the Flow view's decisions list (2026-12-05)
+
+Why: selecting a track in the Flow view (`add-ui-flow-drilldown`) makes one read of `GET /admin/v1/decisions` for the route, key and window on
+the page, at the API's ceiling of 500 rows, and keeps the decisions the track took part in. The endpoint is the Decisions view's own, behind
+the same read scope and the same cap, and it is read only while a track is selected, so there is no new load class and no code under `src/`:
+`scripts/select-checks.py` names no check for this change and the isolation tests were not re-run.
+
+What was measured: that read against the live gateway (read-only admin credential, from the laptop over the home network), three runs per
+window, `curl` total time in seconds, route `fast-thinker-public`, `limit=500`.
+
+| Window | Rows returned | Total time |
+|---|---|---|
+| 1h | 0 | 0.022 to 0.061 |
+| 24h | 0 | 0.022 to 0.249 (one outlier) |
+| 7d | 11 | 0.037 to 0.043 |
+
+Limits: that route had little traffic in the last day, so the reads returned few or no rows and the times say nothing about a full 500-row
+read on a large ledger. The page's work after the read is a filter over at most 500 decisions. Selecting makes no statistics read, and a
+refresh while a track is selected is the two statistics reads plus this one.

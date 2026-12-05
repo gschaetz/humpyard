@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A Flow track can be selected to show the decisions behind it
-The Flow view SHALL let the user select one drawn track, by a button on the track and by a button in its table row, and SHALL keep the selection in the address as `pick`. While a track is selected the view SHALL show below the flow the most recent decisions of the route, key and window being shown in which the picked target, endpoint or provider took part, meaning it served the request or was attempted. Each decision SHALL link to the same detail the Decisions view opens, and the selection SHALL be clearable.
+The Flow view SHALL let the user select one drawn track, by clicking it in the drawing and by a button in its table row (the drawing is an image to assistive technology, so the button is the way for a keyboard or a screen reader), and SHALL keep the selection in the address as `pick`. While a track is selected the view SHALL show below the flow the most recent decisions of the route, key and window being shown in which the picked target, endpoint or provider took part, meaning it served the request or was attempted. Each decision SHALL link to the same detail the Decisions view opens, and the selection SHALL be clearable.
 
 #### Scenario: Selecting a failing provider
 - **WHEN** the Provider grouping shows `kilocode` as a mostly failed track and the user selects it
@@ -12,8 +12,8 @@ The Flow view SHALL let the user select one drawn track, by a button on the trac
 - **THEN** no decisions are read
 
 #### Scenario: Selecting by keyboard
-- **WHEN** the user tabs to a track's button or its table row's button and presses Enter or Space
-- **THEN** the track is selected exactly as by a click
+- **WHEN** the user tabs to a track's button in the table and presses Enter or Space
+- **THEN** the track is selected exactly as by a click on it in the drawing
 
 #### Scenario: Clearing the selection
 - **WHEN** the user clears the selection

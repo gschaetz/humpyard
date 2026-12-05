@@ -1,6 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
 import { ApiError, type Client, type Decision } from "./api/client";
-import { timeText, timeZoneId } from "./chart-data";
 import {
   LIMITS,
   OUTCOMES,
@@ -11,26 +10,14 @@ import {
   type DecisionsQuery,
   type Zone,
 } from "./decisions-query";
+import { timeText, timeZoneId } from "./chart-data";
+import { DecisionsTable, show, served } from "./decision-rows";
 import { clock } from "./format";
 import { REFRESH_MS } from "./query";
 import { useRefreshed } from "./use-refreshed";
 
 /** What one read brings back: rows, or the fact that this gateway keeps no decision log (a 404 from the API). */
 type Read = { log: false } | { log: true; rows: Decision[] };
-
-const DASH = "—";
-
-/** A value from the API as text, whatever its type: strings and numbers as they are, anything else as a dash. */
-function show(value: unknown): string {
-  if (typeof value === "string" && value !== "") return value;
-  if (typeof value === "number") return value.toString();
-  return DASH;
-}
-
-/** Who served a decision; the contract requires it, and a missing field reads as a dash. */
-function served(d: Decision): Record<string, unknown> {
-  return d.served;
-}
 
 /** The query in the URL fragment, and a way to change it. Nothing else is kept anywhere. */
 function useDecisionsQuery(): [DecisionsQuery, (change: Partial<DecisionsQuery>) => void] {
@@ -102,21 +89,6 @@ function Filters(props: {
       </label>
       <button type="button" onClick={props.onRefresh}>Refresh</button>
     </div>
-  );
-}
-
-function Row(props: { decision: Decision; query: DecisionsQuery }) {
-  const { decision: d, query } = props;
-  return (
-    <tr>
-      <td data-label="When">{timeText(d.ts_ms, timeZoneId(query.zone))}</td>
-      <td data-label="Route">{show(d.route)}</td>
-      <td data-label="Key">{show(d.key)}</td>
-      <td data-label="Outcome">{show(d.outcome)}</td>
-      <td data-label="Status">{show(d.status)}</td>
-      <td data-label="Served by">{show(served(d).target)}</td>
-      <td><a href={href(query, { request: d.request_id })}>Open</a></td>
-    </tr>
   );
 }
 
@@ -251,14 +223,7 @@ export function DecisionsView(props: { client: Client; onRefused: () => void; up
             )
           ) : (
             <>
-              <table class="decisions-table">
-                <thead>
-                  <tr><th>When</th><th>Route</th><th>Key</th><th>Outcome</th><th>Status</th><th>Served by</th><th /></tr>
-                </thead>
-                <tbody>
-                  {rows.map((d) => <Row key={d.request_id} decision={d} query={query} />)}
-                </tbody>
-              </table>
+              <DecisionsTable decisions={rows} zone={query.zone} open={(request) => href(query, { request })} />
               <p class="muted">
                 {rows.length.toString()} shown
                 {rows.length >= query.limit && query.limit < 500 && (

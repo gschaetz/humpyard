@@ -6,7 +6,7 @@ The Flow view shows that a track is red (a provider's key rejected, a target fai
 
 ## What Changes
 
-- A track in the Flow view, and its row in the table, can be **selected**. The selection is kept in the fragment as `pick` (the track's name) and can be cleared. Selecting is a real button (keyboard and screen reader reachable), not a hover or a click target on the drawing only.
+- A track in the Flow view can be **selected**: by clicking it in the drawing, or by a real button in its table row, which is the keyboard and screen-reader route (the drawing is an image to assistive technology). The selection is kept in the fragment as `pick` (the track's name) and can be cleared.
 - With a track selected, the page shows that track's **most recent decisions** below the flow: the route and key the view is showing, the window it is showing, and only the decisions in which the picked target, endpoint or provider took part (served the request or was attempted). The list reuses the Decisions view's table and its row detail link.
 - The decisions are read **only when a track is selected**, with one read of the existing `GET /admin/v1/decisions`, filtered by the route, the key and the window (`since_ms`); the track itself is matched in the page against each decision's served target and attempts (the endpoint has no target, endpoint or provider filter).
 - The selection is cleared when the route, the grouping, the window or the key changes, and a `pick` that names no track on the page is dropped with a note.

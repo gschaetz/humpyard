@@ -197,5 +197,14 @@ svg.flow { width: 100%; height: auto; display: block; margin: 0.5rem 0; }
   .flow-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
 }
 /* A provider's endpoints under its row in the Flow table. */
+.flow-track { outline: none; }
+.flow-pickable { cursor: pointer; }
+.flow-pickable:hover .flow-name, .flow-picked .flow-name { font-weight: 700; text-decoration: underline; }
+.flow-picked .flow-ring { fill: var(--accent); }
+button.pick { border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; text-decoration: underline dotted; cursor: pointer; }
+button.pick[aria-pressed="true"] { text-decoration: underline; color: var(--accent); }
+.flow-behind { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.5rem; }
+.flow-behind h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+.flow-behind h3 button { font-size: 0.8rem; margin-left: 0.5rem; }
 .flow-member th { padding-left: 1.5rem; font-weight: 400; color: var(--muted); }
 .flow-member td { color: var(--muted); }

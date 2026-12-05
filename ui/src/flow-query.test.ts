@@ -10,6 +10,7 @@ describe("the flow query in the fragment", () => {
       window: "7d",
       perspective: "failures",
       by: "provider",
+      pick: "",
     });
   });
 
@@ -35,9 +36,24 @@ describe("the flow query in the fragment", () => {
 
   it("writes only what differs from the defaults, and reads back what it wrote", () => {
     expect(serialiseFlow(DEFAULT_FLOW)).toBe("view=flow");
-    const query = { route: "deep-thinker-public", key: "bob", window: "1h", perspective: "failures", by: "endpoint" } as const;
+    const query = { route: "deep-thinker-public", key: "bob", window: "1h", perspective: "failures", by: "endpoint", pick: "" } as const;
     const written = serialiseFlow(query);
     expect(written).toBe("view=flow&route=deep-thinker-public&key=bob&window=1h&perspective=failures&by=endpoint");
     expect(parseFlow(written)).toEqual(query);
+  });
+
+  it("reads a picked track by name, an endpoint with its slashes, and drops what does not fit", () => {
+    expect(parseFlow("pick=oc-glm-5-3-flash").pick).toBe("oc-glm-5-3-flash");
+    expect(parseFlow(`pick=${encodeURIComponent("kilocode/baidu/ernie-5.5-flash-preview:free")}`).pick).toBe("kilocode/baidu/ernie-5.5-flash-preview:free");
+    const hostile = ["<img src=x onerror=alert(1)>", `a"b`, "a b", "x".repeat(65), "a//b", "/a", "a/", "a/b/c/d/e", "line\nbreak", "", "a&pick=b"];
+    for (const value of hostile) expect(parseFlow(`pick=${encodeURIComponent(value)}`).pick).toBe("");
+  });
+
+  it("writes the pick only when there is one, and reads back what it wrote", () => {
+    expect(serialiseFlow({ ...DEFAULT_FLOW, pick: "" })).toBe("view=flow");
+    for (const pick of ["alpha", "kilocode/baidu/ernie-5.5-flash-preview:free"]) {
+      const query = { ...DEFAULT_FLOW, by: "endpoint", pick } as const;
+      expect(parseFlow(serialiseFlow(query))).toEqual(query);
+    }
   });
 });

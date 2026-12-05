@@ -173,6 +173,23 @@ rate) so nothing is carried by colour or width alone; on a phone the drawing's l
 window and perspective are in the address (`route`, `key`, `window`, `perspective`); each is read against a fixed list or the
 name pattern and a value that does not match is dropped, and a route with no traffic is replaced by the busiest, with a note.
 
+A track can be **selected**, to see why it looks the way it does: press its name in the table (a real button, so the keyboard
+and a screen reader reach it) or click the track in the drawing (the drawing is an image to assistive technology, so the table
+is the keyboard route). Below the flow the page then lists the newest decisions of the route, key and window it is showing in
+which that target, endpoint or provider took part, meaning it served the request or was attempted, with a link to each
+decision's detail in the Decisions view, where a failed attempt's own error message is. The gateway cannot filter decisions
+by track, so the page reads the newest 500 decisions of the route (the most one read returns) and keeps the ones the track took
+part in; it says "N of the newest M", and when the read hit that limit it says the list covers only the newest decisions and
+links to the Decisions view for a wider search. Nothing is read until a track is selected, and selecting makes no further
+statistics read. The selection is in the address (`pick`: a name, an endpoint with its `/`), is cleared when the route,
+grouping, window or key changes, and a `pick` that names no track of the figures is dropped with a note. The summed
+"N other" track cannot be selected.
+
+The table's headers sort its rows by any column (names A to Z, figures largest first; press again to reverse). The sort orders the
+table only: the drawing keeps its own order and its own choice of which tracks are drawn, the endpoints of a provider stay under
+it, and a sort is not kept in the address and asks the gateway for nothing. On a phone the table is a list without headers, so
+there is nothing to sort there.
+
 The figures cover the newest decisions only when the gateway reports `truncated`, and the view says so. Widths change smoothly
 when a refresh moves them, unless your system asks for reduced motion. It refreshes once a minute while the page is visible.
 
@@ -364,6 +381,12 @@ The threat model of `add-ui-flow-view` was checked against what was built; each 
 | A provider's sum misleads (a request counted twice, an endpoint lost) | only answers, attempts and failures are summed, never the request counts; the endpoints are listed under the provider and add up to it | `flow-group.test.ts`, `flow-view.test.tsx` (`lists a provider's endpoints under its row, adding up to it`) |
 | A provider or endpoint name from the gateway contains markup | text nodes only, as for targets | `flow-view.test.tsx` (`shows a provider or endpoint name from the gateway as text`) |
 | The new control makes the page read more | Endpoint and Provider share one read; Target is the read the view already made | `flow-view.test.tsx` (`makes no new read when switching between Endpoint and Provider`) |
+| A crafted link sets `pick` to markup or a very long string | read against the name pattern (segments of the name pattern joined by `/`, at most four) and dropped otherwise; shown only as text | `flow-query.test.ts`, `flow-drilldown.test.tsx` (hostile names) |
+| A crafted link makes the page read the ledger on load | a `pick` that names no track on the page makes no read; a matching one reads once, at the API's own cap, behind the refresh rules | `flow-drilldown.test.tsx` (no pick, no read; unknown pick, no read; hidden page) |
+| A provider's failure message or a key or route in a decision contains markup | rendered as text by the shared rows | `flow-drilldown.test.tsx` (`renders a hostile key or route from a decision as text`) |
+| The list is read as complete when it is not | it states matched out of read, and that it covers only the newest decisions when the limit was hit; the page never says none exist | `flow-drilldown.test.tsx` (`what the list says it covers`) |
+| A selection stays on a picture it was not made in | cleared when the route, grouping, window or key changes | `flow-drilldown.test.tsx` (`a selection does not outlive what it was made in`) |
+| A sort misleads by reordering a capped list | the table holds every drawn row (the cap is applied before it), the drawing is unchanged and says so | `flow-drilldown.test.tsx` (`sorting the table`), `flow-sort.test.ts` |
 
 **Not closed:** the admin API has no per-credential rate limit, so a stolen or shared `read` credential can read as fast
 as it likes (bounded cost per call only), and many visible pages add up on the gateway. It is recorded as a gap in the
