@@ -108,6 +108,21 @@ impl Up {
         self.errors.lock().unwrap().join("\n")
     }
 
+    /// Waits until stderr has a line containing `needle`. The child's stderr is read by a background thread, so
+    /// text written just before the process exited may not have arrived yet; this waits for it rather than guessing
+    /// how long that takes. Fails, showing what did arrive, when the time runs out.
+    pub fn wait_for_stderr(&self, needle: &str) {
+        let end = Instant::now() + Duration::from_secs(30);
+        while !self.stderr().contains(needle) {
+            assert!(
+                Instant::now() < end,
+                "stderr never held {needle:?}: {}",
+                self.stderr()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     /// Waits until stdout has a line containing `needle`; fails if the process ends or the time runs out.
     pub fn wait_for(&mut self, needle: &str) -> String {
         let end = Instant::now() + Duration::from_secs(60);
