@@ -128,6 +128,61 @@ describe("the drawing's frame", () => {
   });
 });
 
+
+describe("changing the window", () => {
+  // The busiest route is not the same in every window: deep-thinker-public at 24h, fast-thinker-paid at 7d.
+  const day = { routes: stats(group("deep-thinker-public", { requests: 22 }), group("fast-thinker-paid", { requests: 19 })), targets: stats(group("t-deep", { answered: 22, attempts: 22, failures: 0 })) };
+  const week = { routes: stats(group("fast-thinker-paid", { requests: 154 }), group("deep-thinker-public", { requests: 120 })), targets: stats(group("t-deep", { answered: 120, attempts: 120, failures: 0 })) };
+  const byWindow: Client["stats"] = (q: StatsQuery = {}) => {
+    const w = q.window === "7d" ? week : day;
+    return Promise.resolve(q.groupBy === "route" ? w.routes : q.route === "deep-thinker-public" ? w.targets : stats(group("t-paid", { answered: 154, attempts: 154, failures: 0 })));
+  };
+
+  it("keeps the route you were looking at instead of jumping to the new window's busiest", async () => {
+    show(client(byWindow));
+    await screen.findByText(/deep-thinker-public · last 24h/);
+    fireEvent.change(screen.getByLabelText("Last"), { target: { value: "7d" } });
+    await screen.findByText(/deep-thinker-public · last 7d · 120 requests/);
+    expect(window.location.hash).toContain("route=deep-thinker-public");
+    expect(screen.queryByRole("rowheader", { name: "t-paid" })).toBeNull();
+  });
+
+  it("does not write a route name into the address that the address would not read back", async () => {
+    const odd = "route with spaces & <markup>";
+    const stat: Client["stats"] = (q: StatsQuery = {}) =>
+      Promise.resolve(q.groupBy === "route" ? stats(group(odd, { requests: 5 })) : stats(group("t", { answered: 5, attempts: 5, failures: 0 })));
+    show(client(stat));
+    await screen.findByRole("table");
+    fireEvent.change(screen.getByLabelText("Last"), { target: { value: "7d" } });
+    await waitFor(() => { expect(window.location.hash).toContain("window=7d"); });
+    expect(window.location.hash).not.toContain("route=");
+  });
+
+  it("keeps the route when the key filter changes too", async () => {
+    show(client(byWindow));
+    await screen.findByText(/deep-thinker-public · last 24h/);
+    fireEvent.change(screen.getByLabelText("Key"), { target: { value: "alice" } });
+    await screen.findByText(/key alice/);
+    expect(window.location.hash).toContain("route=deep-thinker-public");
+  });
+
+  it("does not label the old figures with the new window while the new read is outstanding", async () => {
+    let release: (s: ReturnType<typeof stats>) => void = () => undefined;
+    const slow: Client["stats"] = (q: StatsQuery = {}) =>
+      q.window === "7d" && q.groupBy === "route" ? new Promise((resolve) => { release = resolve; }) : byWindow(q);
+    show(client(slow));
+    await screen.findByText(/deep-thinker-public · last 24h/);
+    fireEvent.change(screen.getByLabelText("Last"), { target: { value: "7d" } });
+    // The figures on the page are the 24h ones, so they are still called that, and the page says what it is waiting for.
+    expect(await screen.findByText(/Reading the last 7d/)).toBeTruthy();
+    expect(screen.getByText(/deep-thinker-public · last 24h/)).toBeTruthy();
+    expect(screen.queryByText(/last 7d · /)).toBeNull();
+    release(week.routes);
+    await screen.findByText(/deep-thinker-public · last 7d/);
+    expect(screen.queryByText(/Reading the last/)).toBeNull();
+  });
+});
+
 describe("what the Flow view will not do with untrusted text", () => {
   it("drops a hostile route and key from the fragment and sends neither", async () => {
     const hostile = encodeURIComponent("<img src=x onerror=alert(1)>");

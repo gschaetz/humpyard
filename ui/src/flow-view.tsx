@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Client } from "./api/client";
+import { NAME } from "./decisions-query";
 import { clock } from "./format";
 import { loadFlow, type FlowData } from "./flow-data";
 import { layoutFlow, type Layout, type Track } from "./flow-layout";
@@ -190,6 +191,10 @@ function Controls(props: { query: FlowQuery; data: FlowData | null; onChange: (p
   const routes = data?.routes ?? [];
   // A route in the link that has no traffic is still named, so the choice in force is never hidden.
   const named = query.route !== "" && !routes.some((r) => r.group === query.route);
+  // "Busiest" is only the first pick: the busiest route differs from window to window, so a change of window or key keeps the
+  // route being looked at instead of swapping the picture for another route.
+  // Only a name the fragment would accept is pinned, so what is written to the address is always something it reads back.
+  const pin: Partial<FlowQuery> = query.route === "" && data !== null && NAME.test(data.route) ? { route: data.route } : {};
   return (
     <div class="query-bar flow-bar">
       <label>
@@ -208,13 +213,13 @@ function Controls(props: { query: FlowQuery; data: FlowData | null; onChange: (p
       </label>
       <label>
         Last{" "}
-        <select value={query.window} onChange={(e) => { onChange({ window: parseFlow(`window=${e.currentTarget.value}`).window }); }}>
+        <select value={query.window} onChange={(e) => { onChange({ ...pin, window: parseFlow(`window=${e.currentTarget.value}`).window }); }}>
           {FLOW_WINDOWS.map((w) => <option key={w} value={w}>{w}</option>)}
         </select>
       </label>
       <label>
         Key{" "}
-        <input type="search" value={query.key} maxLength={64} placeholder="any" onChange={(e) => { onChange({ key: parseFlow(`key=${encodeURIComponent(e.currentTarget.value.trim())}`).key }); }} />
+        <input type="search" value={query.key} maxLength={64} placeholder="any" onChange={(e) => { onChange({ ...pin, key: parseFlow(`key=${encodeURIComponent(e.currentTarget.value.trim())}`).key }); }} />
       </label>
       <button type="button" onClick={props.onRefresh}>Refresh</button>
     </div>
@@ -235,6 +240,8 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
   const flow = data?.value ?? null;
   const layout = flow === null ? null : layoutFlow(flow.requests, flow.targets, query.perspective, showAll);
   const longer = FLOW_WINDOWS.filter((w) => FLOW_WINDOWS.indexOf(w) > FLOW_WINDOWS.indexOf(query.window));
+  // The figures on the page belong to the window and key they were read for, which is not the query's until the new read lands.
+  const pending = flow !== null && (flow.window !== query.window || flow.key !== query.key);
 
   return (
     <section class="flow-view">
@@ -264,13 +271,14 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
         </div>
       )}
       {flow !== null && data !== null && layout !== null && flow.route !== "" && (
-        <div class={failure === null ? "" : "stale"}>
+        <div class={failure === null && !pending ? "" : "stale"}>
+          {pending && <p class="muted">Reading the last {query.window}…</p>}
           {flow.fellBack && (
-            <p role="status" class="notice">Route {query.route} had no requests in the last {query.window}, so {flow.route}, the busiest, is shown.</p>
+            <p role="status" class="notice">Route {query.route} had no requests in the last {flow.window}, so {flow.route}, the busiest, is shown.</p>
           )}
           <p class="muted">
-            {flow.route} · last {query.window} · {layout.trunk.toString()} {layout.unit} · read at {clock(data.at)}
-            {query.key !== "" && ` · key ${query.key}`}
+            {flow.route} · last {flow.window} · {layout.trunk.toString()} {layout.unit} · read at {clock(data.at)}
+            {flow.key !== "" && ` · key ${flow.key}`}
           </p>
           {flow.truncated && (
             <p role="status" class="notice">These figures cover the newest decisions only: the gateway summarises at most 50,000 per read.</p>

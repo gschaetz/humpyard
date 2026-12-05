@@ -155,8 +155,11 @@ The **Show** control picks what the widths mean:
   fails over makes more than one, and the view says so. A failed part ends at a cross. It is not joined to the target that
   answered next, because the statistics count attempts per target and do not record which target followed which.
 
-The route is the busiest in the window by default; the **Key** filter narrows the figures to one client key, and the window is
-the last hour, day or week. The widest 12 targets are drawn and the rest are summed into one "N other targets" track (**Show
+The route is the busiest in the window until you choose one, and then it stays: changing the window or the key keeps the route you
+are looking at (the busiest route differs from window to window, so otherwise a longer window would swap the picture for a
+different route). The **Key** filter narrows the figures to one client key, and the window is the last hour, day or week. The
+figures are named for the window and key they were read for; while a newer read is on its way the page says so and keeps the
+earlier figures, dimmed, under their own label. The widest 12 targets are drawn and the rest are summed into one "N other targets" track (**Show
 all** draws every target). A table under the drawing lists every drawn track (answered, share, attempts, failures, failure
 rate) so nothing is carried by colour or width alone; on a phone the drawing's labels give way to that table. The route, key,
 window and perspective are in the address (`route`, `key`, `window`, `perspective`); each is read against a fixed list or the
