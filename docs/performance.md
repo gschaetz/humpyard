@@ -582,3 +582,25 @@ Both pass (allowed rise 1.00 ms), and about 63,000 to 77,000 reads a round were 
 loaded half is again no slower than the unloaded one, and the figures are within the spread of Runs 11 and 12 (unloaded
 8.15 ms, loaded 6.89 ms in Run 12's `actor` mode). The sums are two columns of a query the read already makes, so a
 difference was not expected and none shows. The contention test passed in the same runs.
+
+## Run 14: the Flow view's two statistics reads (2026-12-04)
+
+Why: the Flow view (`add-ui-flow-view`) refreshes with two reads of the administrative statistics, one after the other: grouped by
+route, then one route grouped by target. ADR 0036 asks that administrative work never change the request path. The view adds no
+endpoint and no code under `src/`: both reads are the statistics read the Models view already makes (Runs 4, 9, 11 and 13), with
+the route filter that read has always had, behind the same heavy-read gate and the same 50,000-decision cap. So the isolation tests
+are unchanged and were not re-run: `scripts/select-checks.py main` names no check for this change.
+
+What was measured: the two reads against the live gateway (read-only admin credential, from the laptop over the home network), three
+runs at each window, `curl` total time in seconds.
+
+| Window | Routes read | Route's targets read |
+|---|---|---|
+| 1h | 0.020 to 0.029 | 0.020 to 0.024 |
+| 24h | 0.019 to 0.023 | 0.019 to 0.026 |
+| 7d | 0.019 to 0.024 | 0.023 to 0.026 |
+
+Limits: the live ledger is small (299 decisions in seven days), so these times are dominated by the network and say nothing about
+the cost on a large ledger; that cost is what Runs 4, 11 and 13 measure for the same read. The only new load is the page's rate: two
+reads a minute from each open, visible page, where the Models view makes one read of the statistics and one of the series. A
+gateway with many visible pages still has the gap recorded in the threat model (no per-credential rate limit on `read`).

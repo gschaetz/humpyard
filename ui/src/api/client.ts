@@ -65,6 +65,8 @@ export interface StatsQuery {
   /** How far back, for example `1h` or `7d`. */
   window?: string;
   groupBy?: "route" | "target" | "endpoint";
+  /** Only this client key's requests (the administrative statistics cover every key without it). */
+  key?: string;
   route?: string;
   target?: string;
   /** An endpoint of the configuration, as `provider/model`, to price the same calls at (`add-baseline-cost`). */
@@ -168,6 +170,7 @@ export function createClient(
         {
           window: query.window,
           group_by: query.groupBy,
+          key: query.key,
           route: query.route,
           target: query.target,
           baseline: query.baseline,

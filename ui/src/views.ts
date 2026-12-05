@@ -1,15 +1,15 @@
 /**
  * Which view the page shows, kept in the URL fragment as `view=<name>` (ADR 0041). The fragment is untrusted input, so the
  * name is read against a fixed list and anything else is the Models view. Each view reads only its own parameters
- * (`query.ts`, `decisions-query.ts`), so a link made for one view can never change what another shows. Nothing here holds a
+ * (`query.ts`, `decisions-query.ts`, `flow-query.ts`), so a link made for one view can never change what another shows. Nothing here holds a
  * credential, and none is ever written to the fragment.
  */
 import { useEffect, useState } from "preact/hooks";
 
-export const VIEWS = ["models", "decisions", "quota"] as const;
+export const VIEWS = ["models", "decisions", "quota", "flow"] as const;
 export type ViewName = (typeof VIEWS)[number];
 
-export const VIEW_LABELS: Record<ViewName, string> = { models: "Models", decisions: "Decisions", quota: "Quota" };
+export const VIEW_LABELS: Record<ViewName, string> = { models: "Models", decisions: "Decisions", quota: "Quota", flow: "Flow" };
 
 /** The view a fragment names (with or without its leading `#`); an unknown or missing name is the Models view. */
 export function parseView(fragment: string): ViewName {

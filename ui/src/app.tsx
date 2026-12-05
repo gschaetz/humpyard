@@ -4,6 +4,7 @@ import { createLocalClient, type ConnectInfo, type LocalClient } from "./api/loc
 import { clearCredential, loadCredential } from "./api/session";
 import { contractNotice } from "./api/version";
 import { DecisionsView } from "./decisions-view";
+import { FlowView } from "./flow-view";
 import { UpHome } from "./home";
 import { takeTokenFromLocation } from "./link-token";
 import { QueryView } from "./query-view";
@@ -165,6 +166,8 @@ export function App(props: { client?: Client; local?: LocalClient }) {
               <DecisionsView client={client} onRefused={refused} up={phase.up !== null} />
             ) : view === "quota" ? (
               <QuotaView client={client} onRefused={refused} />
+            ) : view === "flow" ? (
+              <FlowView client={client} onRefused={refused} up={phase.up !== null} />
             ) : phase.up === null ? (
               <QueryView client={client} onRefused={refused} />
             ) : (

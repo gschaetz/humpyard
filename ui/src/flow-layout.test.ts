@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { group } from "./fixtures";
+import { layoutFlow, MAX_TRACKS, MIN_PX, TRUNK_PX } from "./flow-layout";
+
+describe("the flow layout in the Traffic perspective", () => {
+  it("makes a track as wide as its share of the trunk", () => {
+    const layout = layoutFlow(100, [group("a", { answered: 60 }), group("b", { answered: 40 })], "traffic");
+    expect(layout.unit).toBe("requests");
+    expect(layout.trunk).toBe(100);
+    expect(layout.tracks.map((t) => [t.id, t.value, t.share])).toEqual([
+      ["a", 60, 0.6],
+      ["b", 40, 0.4],
+    ]);
+    expect(layout.tracks[0]?.width).toBeCloseTo(0.6 * TRUNK_PX);
+  });
+
+  it("draws what nothing answered as its own track, so the tracks add up to the trunk", () => {
+    const layout = layoutFlow(100, [group("a", { answered: 90 })], "traffic");
+    const unanswered = layout.tracks.find((t) => t.kind === "unanswered");
+    expect(unanswered?.value).toBe(10);
+    expect(layout.tracks.reduce((sum, t) => sum + t.value, 0)).toBe(100);
+  });
+
+  it("draws no unanswered track when everything was answered", () => {
+    const layout = layoutFlow(100, [group("a", { answered: 100 })], "traffic");
+    expect(layout.tracks.some((t) => t.kind === "unanswered")).toBe(false);
+  });
+
+  it("does not draw a target that answered nothing, and counts it", () => {
+    const layout = layoutFlow(10, [group("a", { answered: 10 }), group("dead", { answered: 0, attempts: 5, failures: 5 })], "traffic");
+    expect(layout.tracks.map((t) => t.id)).toEqual(["a"]);
+    expect(layout.silent).toBe(1);
+  });
+
+  it("never lets the trunk be smaller than what the targets answered", () => {
+    // A request counts once per target it touched, but an answer once: a trunk read a moment earlier can be short.
+    const layout = layoutFlow(5, [group("a", { answered: 8 })], "traffic");
+    expect(layout.trunk).toBe(8);
+    expect(layout.tracks).toHaveLength(1);
+  });
+});
+
+describe("the flow layout in the Failures perspective", () => {
+  it("splits a track into the attempts that succeeded and the ones that did not", () => {
+    const layout = layoutFlow(0, [group("a", { attempts: 10, failures: 4 })], "failures");
+    expect(layout.unit).toBe("attempts");
+    const t = layout.tracks[0];
+    expect([t?.ok, t?.failed, t?.value]).toEqual([6, 4, 10]);
+    expect(t?.failedWidth).toBeCloseTo((t?.width ?? 0) * 0.4);
+  });
+
+  it("makes a target whose every attempt failed entirely failed part", () => {
+    const layout = layoutFlow(0, [group("dead", { attempts: 5, failures: 5, answered: 0 }), group("ok", { attempts: 5, failures: 0 })], "failures");
+    const dead = layout.tracks.find((t) => t.id === "dead");
+    expect(dead?.failedWidth).toBe(dead?.width);
+    expect(layout.trunk).toBe(10);
+  });
+
+  it("has no unanswered track and counts nothing as silent", () => {
+    const layout = layoutFlow(100, [group("a", { attempts: 3, failures: 0 })], "failures");
+    expect(layout.tracks.some((t) => t.kind === "unanswered")).toBe(false);
+    expect(layout.silent).toBe(0);
+  });
+});
+
+describe("a long pool and tiny shares", () => {
+  const pool = Array.from({ length: 22 }, (_, i) => group(`t${i.toString().padStart(2, "0")}`, { answered: 100 - i }));
+
+  it("draws the widest twelve and sums the rest into one track", () => {
+    const layout = layoutFlow(1000, pool, "traffic");
+    expect(layout.tracks.filter((t) => t.kind === "target")).toHaveLength(MAX_TRACKS);
+    const others = layout.tracks.find((t) => t.kind === "others");
+    expect(others?.count).toBe(10);
+    expect(layout.hidden).toBe(10);
+    expect(others?.value).toBe(pool.slice(MAX_TRACKS).reduce((s, g) => s + g.answered, 0));
+    expect(layout.all).toHaveLength(22);
+    // The summed track carries the hidden targets' own figures too, so the table can say them.
+    const hidden = pool.slice(MAX_TRACKS);
+    expect([others?.answered, others?.attempts, others?.failures]).toEqual([
+      hidden.reduce((s, g) => s + g.answered, 0),
+      hidden.reduce((s, g) => s + g.attempts, 0),
+      hidden.reduce((s, g) => s + g.failures, 0),
+    ]);
+  });
+
+  it("draws all of them on request", () => {
+    const layout = layoutFlow(1000, pool, "traffic", true);
+    expect(layout.tracks.filter((t) => t.kind === "target")).toHaveLength(22);
+    expect(layout.tracks.some((t) => t.kind === "others")).toBe(false);
+    expect(layout.hidden).toBe(0);
+  });
+
+  it("gives a rare target a visible width", () => {
+    const layout = layoutFlow(100_000, [group("big", { answered: 99_999 }), group("rare", { answered: 1 })], "traffic");
+    expect(layout.tracks.find((t) => t.id === "rare")?.width).toBe(MIN_PX);
+  });
+
+  it("orders by width and then by name, so a refresh does not reshuffle ties", () => {
+    const layout = layoutFlow(30, [group("b", { answered: 10 }), group("a", { answered: 10 }), group("c", { answered: 10 })], "traffic");
+    expect(layout.tracks.map((t) => t.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("an empty route", () => {
+  it("has no tracks and no division by zero", () => {
+    const layout = layoutFlow(0, [], "traffic");
+    expect(layout.trunk).toBe(0);
+    expect(layout.tracks).toEqual([]);
+    expect(layoutFlow(0, [group("a", { answered: 0, attempts: 0, failures: 0 })], "failures").tracks).toEqual([]);
+  });
+});

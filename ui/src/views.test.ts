@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { VIEWS, parseView, viewFragment } from "./views";
 import { parseQuery } from "./query";
 import { parseDecisions } from "./decisions-query";
+import { DEFAULT_FLOW, parseFlow } from "./flow-query";
 
 describe("the view in the fragment", () => {
   it("names each view and opens Models for anything else", () => {
@@ -16,6 +17,7 @@ describe("the view in the fragment", () => {
   it("writes a view's fragment and leaves the default bare", () => {
     expect(viewFragment("models")).toBe("");
     expect(viewFragment("quota")).toBe("view=quota");
+    expect(viewFragment("flow")).toBe("view=flow");
     for (const view of VIEWS) expect(parseView(viewFragment(view))).toBe(view);
   });
 
@@ -25,5 +27,12 @@ describe("the view in the fragment", () => {
     expect(parseQuery(link).route).toBe("fast"); // the Models query has its own `route`; the link above is for another view
     expect(parseDecisions("view=quota&window=7d&group=route")).toEqual(parseDecisions(""));
     expect(parseView("window=7d&route=fast")).toBe("models");
+  });
+
+  it("opens the Flow view, which reads only its own parameters", () => {
+    expect(parseView("#view=flow")).toBe("flow");
+    // Another view's parameters change nothing in the flow, and the flow's `window` is its own fixed list.
+    expect(parseFlow("view=decisions&outcome=ok&since=24h&request=abc&limit=200&zone=utc")).toEqual(DEFAULT_FLOW);
+    expect(parseFlow("view=flow&window=30d").window).toBe(DEFAULT_FLOW.window);
   });
 });

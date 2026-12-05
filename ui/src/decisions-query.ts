@@ -43,7 +43,7 @@ export type Zone = (typeof ZONES)[number];
 export const LIMITS = [50, 200, 500] as const;
 
 /** Letters, digits and `. _ : -`, at most 64 characters: what a route name or a key id may be. */
-const NAME = /^[A-Za-z0-9._:-]{1,64}$/;
+export const NAME = /^[A-Za-z0-9._:-]{1,64}$/;
 /** Letters, digits, `-` and `_`, at most 64 characters: what a request id looks like. */
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 

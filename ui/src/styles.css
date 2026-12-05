@@ -17,6 +17,7 @@
   --s5: #56b4e9;
   --s6: #6b3fa0;
   --s7: #555555;
+  --switch: #b45309;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -27,6 +28,7 @@
     --accent: #8ab0ff;
     --warn-bg: #3a2f10;
     --warn-fg: #f2d98a;
+    --switch: #f59e0b;
     --bad: #ff8a80;
     --ok: #6fd18c;
     --s0: #56b4e9;
@@ -160,4 +162,36 @@ details > summary { cursor: pointer; padding: 0.4rem 0; }
   .decisions-table tr { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
   .decisions-table td { padding: 0.1rem 0; }
   .decisions-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+}
+
+/* The Flow view: tracks drawn like the mark. Widths glide between refreshes; reduced motion turns that off. */
+.flow-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.flow-bar select, .flow-bar input[type="search"] { max-width: 14rem; }
+svg.flow { width: 100%; height: auto; display: block; margin: 0.5rem 0; }
+.flow-band { stroke: var(--accent); stroke-linecap: butt; transition: stroke-width 0.4s ease, transform 0.4s ease; }
+.flow-band.flow-muted { stroke: var(--muted); opacity: 0.55; }
+.flow-band.flow-failed { stroke: url(#flow-hatch); }
+.flow-hatch-bg { fill: var(--bg); }
+.flow-hatch-line { fill: var(--bad); }
+.flow-cross { stroke: var(--bad); stroke-width: 2.5; stroke-linecap: round; }
+.flow-ring { fill: var(--bg); stroke: var(--accent); stroke-width: 3; }
+.flow-switch { fill: var(--switch); }
+.flow-switch-ring { fill: none; stroke: var(--switch); stroke-width: 3; opacity: 0.5; }
+.flow-name { font-size: 14px; fill: var(--fg); }
+.flow-detail { font-size: 12px; fill: var(--muted); }
+.flow-table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; font-size: 0.9rem; }
+.flow-table th, .flow-table td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); }
+.flow-table caption { text-align: left; padding-bottom: 0.25rem; }
+/* The page's tables keep each cell on one line; a target name must be able to wrap. */
+.flow-table th, .flow-table td { white-space: normal; }
+.flow-table th { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .flow-band { transition: none; } }
+/* On a phone the drawing's text would be tiny; the table below carries it. */
+@media (max-width: 40rem) {
+  .flow-label { display: none; }
+  .flow-table thead { display: none; }
+  .flow-table, .flow-table caption, .flow-table tbody, .flow-table tr, .flow-table td, .flow-table th { display: block; }
+  .flow-table tr { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
+  .flow-table td, .flow-table th { border-bottom: 0; padding: 0.1rem 0; }
+  .flow-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
 }

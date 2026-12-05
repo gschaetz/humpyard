@@ -30,6 +30,13 @@ describe("the admin API client", () => {
     expect(fetchImpl.mock.calls[1]?.[0]).toBe("/admin/v1/stats");
   });
 
+  it("passes a client key as `key`, encoded, and a route with it", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(respond(200, { data: [] })));
+    const client = createClient(() => "k", fetchImpl);
+    await client.stats({ window: "24h", groupBy: "target", route: "fast-thinker-public", key: "a b&c" });
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe("/admin/v1/stats?window=24h&group_by=target&key=a+b%26c&route=fast-thinker-public");
+  });
+
   it("sends the baseline encoded, only when set, and reads the configuration under /admin/v1", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(respond(200, { targets: {} })));
     const client = createClient(() => "k", fetchImpl);
