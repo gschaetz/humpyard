@@ -34,6 +34,16 @@ describe("the shell", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("shows the humpyard mark in the header as a decorative file from its own origin", async () => {
+    const { container } = render(<App client={fake()} />);
+    await screen.findByText("gary");
+    const logo = container.querySelector("header img.logo");
+    // Decorative (the name is beside it), and a file rather than a data: URI, which the page's policy would refuse.
+    expect(logo?.getAttribute("alt")).toBe("");
+    expect(logo?.getAttribute("src")).toMatch(/\.svg$/);
+    expect(logo?.getAttribute("src")?.startsWith("data:")).toBe(false);
+  });
+
   it("asks for a credential when the API refuses us", async () => {
     const refuse = () => Promise.reject(new ApiError(401, "admin_credential_invalid", "Invalid admin credential."));
     render(<App client={fake({ whoami: refuse })} />);
