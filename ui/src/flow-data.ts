@@ -4,7 +4,7 @@
  * second is that route grouped by target. Nothing else is requested, and no new endpoint is involved.
  */
 import type { Client, StatsGroup } from "./api/client";
-import type { FlowQuery } from "./flow-query";
+import type { FlowQuery, FlowWindow } from "./flow-query";
 
 export interface FlowData {
   /** Every route with requests in the window, busiest first. */
@@ -19,6 +19,9 @@ export interface FlowData {
   targets: StatsGroup[];
   /** True when either read covered only the newest decisions (the gateway cuts a very busy window). */
   truncated: boolean;
+  /** The window and key these figures were read for, so the page can say so while a newer read is outstanding. */
+  window: FlowWindow;
+  key: string;
 }
 
 export async function loadFlow(client: Client, query: FlowQuery, signal: AbortSignal): Promise<FlowData> {
@@ -28,7 +31,7 @@ export async function loadFlow(client: Client, query: FlowQuery, signal: AbortSi
   const asked = routes.find((r) => r.group === query.route);
   const chosen = asked ?? routes[0];
   if (chosen === undefined) {
-    return { routes, route: "", fellBack: query.route !== "", requests: 0, targets: [], truncated: byRoute.truncated };
+    return { routes, route: "", fellBack: query.route !== "", requests: 0, targets: [], truncated: byRoute.truncated, window: query.window, key: query.key };
   }
   const byTarget = await client.stats({ window: query.window, groupBy: "target", route: chosen.group, key }, { signal });
   return {
@@ -38,5 +41,7 @@ export async function loadFlow(client: Client, query: FlowQuery, signal: AbortSi
     requests: chosen.requests,
     targets: byTarget.data,
     truncated: byRoute.truncated || byTarget.truncated,
+    window: query.window,
+    key: query.key,
   };
 }
