@@ -37,6 +37,10 @@ If humpyard saves you time or money, a star helps other people find it.
 *Why the name:* a hump yard is the railroad yard where cars are classified and sent down the right
 track, one by one. That is the job here, with requests and models.
 
+<p align="center"><img src="docs/assets/humpyard-flow.svg" alt="An animation of one route: requests enter on a trunk, pass a switch and fan out to six model tracks, each as wide as its share. A provider rejects its key, its track turns hatched red, and the other tracks widen as requests fail over. Then it recovers." width="760"></p>
+
+<p align="center"><sub>The same picture is the <b>Flow</b> view of the admin page, drawn from your own gateway's statistics. The figures here are illustrative.</sub></p>
+
 ## Why humpyard
 
 Agent tools such as Claude Code and Codex send a stream of very different requests: a one-line
