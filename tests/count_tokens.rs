@@ -90,6 +90,35 @@ endpoints = [{{ provider = "mock", model = "smart-m" }}]
 }
 
 impl Harness {
+    /// The ledger's entries once the first has been written, after a short settle so that an entry which should not
+    /// exist has had time to appear. The writer is asynchronous, so a fixed wait either flakes (the real entry has not
+    /// landed) or waits too long; this waits for the one thing that must happen, up to 30 seconds.
+    async fn entries_after_the_first(&self) -> Vec<humpyard::ledger::Entry> {
+        let end = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let entries = Ledger::open(&self.db)
+                .await
+                .unwrap()
+                .entries_since(0)
+                .await
+                .unwrap();
+            if !entries.is_empty() {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                return Ledger::open(&self.db)
+                    .await
+                    .unwrap()
+                    .entries_since(0)
+                    .await
+                    .unwrap();
+            }
+            assert!(
+                std::time::Instant::now() < end,
+                "the ledger never recorded the real call"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     async fn count(&self, key: Option<&str>, body: Value) -> reqwest::Response {
         let mut req = reqwest::Client::new()
             .post(format!("{}/v1/messages/count_tokens", self.url))
@@ -236,14 +265,8 @@ async fn counting_calls_no_provider_writes_no_ledger_entry_and_ignores_an_exhaus
         "counting must not call a provider"
     );
 
-    // Give the writer time, then confirm the ledger holds only the one real call.
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let entries = Ledger::open(&h.db)
-        .await
-        .unwrap()
-        .entries_since(0)
-        .await
-        .unwrap();
+    // Wait for the writer to record the one real call, then confirm nothing else was recorded.
+    let entries = h.entries_after_the_first().await;
     assert_eq!(entries.len(), 1, "{entries:?}");
 }
 
@@ -386,13 +409,7 @@ async fn responses_counting_calls_no_provider_and_ignores_an_exhausted_budget() 
         );
     }
     assert_eq!(h.upstream_calls.load(Ordering::SeqCst), calls_before);
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let entries = Ledger::open(&h.db)
-        .await
-        .unwrap()
-        .entries_since(0)
-        .await
-        .unwrap();
+    let entries = h.entries_after_the_first().await;
     assert_eq!(
         entries.len(),
         1,

@@ -9,7 +9,6 @@ mod harness;
 
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
-use std::time::Duration;
 
 use axum::Router;
 use axum::response::IntoResponse;
@@ -176,8 +175,7 @@ fn a_configuration_with_an_admin_section_is_refused_by_name() {
     );
     let status = up.wait_exit();
     assert!(!status.success());
-    std::thread::sleep(Duration::from_millis(200));
-    assert!(up.stderr().contains("[admin]"), "{}", up.stderr());
+    up.wait_for_stderr("[admin]");
     assert!(!connects(port), "nothing was started");
 }
 
@@ -190,8 +188,7 @@ fn a_taken_gui_address_starts_nothing_and_names_the_flag() {
     let ui = taken.local_addr().unwrap();
     let mut up = Up::spawn(&dir, &["--ui-listen".into(), ui.to_string()], &[]);
     assert!(!up.wait_exit().success());
-    std::thread::sleep(Duration::from_millis(200));
-    assert!(up.stderr().contains("--ui-listen"), "{}", up.stderr());
+    up.wait_for_stderr("--ui-listen");
     assert!(!connects(port), "the gateway was not started");
 }
 
@@ -208,8 +205,7 @@ fn a_taken_gateway_address_starts_nothing_and_names_the_flag() {
         &[],
     );
     assert!(!up.wait_exit().success());
-    std::thread::sleep(Duration::from_millis(200));
-    assert!(up.stderr().contains("--listen"), "{}", up.stderr());
+    up.wait_for_stderr("--listen");
     assert!(!connects(ui_port), "the GUI was not started");
 }
 
@@ -232,12 +228,7 @@ fn a_gateway_that_dies_is_reported_and_ends_up() {
     assert!(killed.success());
     let status = up.wait_exit();
     assert!(!status.success());
-    std::thread::sleep(Duration::from_millis(200));
-    assert!(
-        up.stderr().contains("the gateway stopped"),
-        "{}",
-        up.stderr()
-    );
+    up.wait_for_stderr("the gateway stopped");
 }
 
 #[test]
@@ -377,7 +368,6 @@ fn a_state_directory_others_can_use_is_refused_and_says_how_to_fix_it() {
         &[],
     );
     assert!(!up.wait_exit().success());
-    std::thread::sleep(Duration::from_millis(200));
-    assert!(up.stderr().contains("chmod 700"), "{}", up.stderr());
+    up.wait_for_stderr("chmod 700");
     assert!(!connects(port) && !connects(ui_port), "nothing was started");
 }
