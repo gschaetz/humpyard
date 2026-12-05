@@ -604,3 +604,24 @@ Limits: the live ledger is small (299 decisions in seven days), so these times a
 the cost on a large ledger; that cost is what Runs 4, 11 and 13 measure for the same read. The only new load is the page's rate: two
 reads a minute from each open, visible page, where the Models view makes one read of the statistics and one of the series. A
 gateway with many visible pages still has the gap recorded in the threat model (no per-credential rate limit on `read`).
+
+## Run 15: the Flow view's endpoint grouping (2026-12-05)
+
+Why: the Flow view's Group by control (`add-ui-flow-grouping`) reads `GET /admin/v1/stats?group_by=endpoint&route=R` for the Endpoint and
+Provider groupings, where it read `group_by=target` before. Provider is summed in the page. ADR 0036 asks that administrative work never
+change the request path. The endpoint grouping is a statistics read the Models view already offers (`group_by=endpoint`), behind the same
+heavy-read gate and the same 50,000-decision cap, so there is no new load class and no code under `src/`: `scripts/select-checks.py`
+names no check for this change and the isolation tests were not re-run.
+
+What was measured: that read against the live gateway (read-only admin credential, from the laptop over the home network), three runs per
+window, `curl` total time in seconds, route `fast-thinker-public`.
+
+| Window | Endpoint grouping |
+|---|---|
+| 1h | 0.020 to 0.028 |
+| 24h | 0.017 to 0.022 |
+| 7d | 0.020 to 0.026 |
+
+Limits: the live ledger is small, so these times are dominated by the network and say nothing about the cost on a large ledger; Runs 4, 11
+and 13 measure that for the same read. Switching between Endpoint and Provider makes no read at all, and a refresh is still two reads.
+

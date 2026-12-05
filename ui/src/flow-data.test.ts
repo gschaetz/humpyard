@@ -32,6 +32,15 @@ describe("the flow's two reads", () => {
     expect(data.targets.map((t) => t.group)).toEqual(["t1", "t2"]);
   });
 
+  it("asks for the grouping the view needs: target for Target, endpoint for Endpoint and for Provider", async () => {
+    for (const [by, asked] of [["target", "target"], ["endpoint", "endpoint"], ["provider", "endpoint"]] as const) {
+      const { client, calls } = fake((q) => (q.groupBy === "route" ? routes : targets));
+      const data = await loadFlow(client, { ...DEFAULT_FLOW, by }, signal);
+      expect(calls[1]?.groupBy, by).toBe(asked);
+      expect(data.grouping, by).toBe(asked);
+    }
+  });
+
   it("draws the busiest route when none is named, and leaves the key out when there is none", async () => {
     const { client, calls } = fake((q) => (q.groupBy === "route" ? routes : targets));
     const data = await loadFlow(client, DEFAULT_FLOW, signal);

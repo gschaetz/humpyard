@@ -4,7 +4,15 @@
  * second is that route grouped by target. Nothing else is requested, and no new endpoint is involved.
  */
 import type { Client, StatsGroup } from "./api/client";
-import type { FlowQuery, FlowWindow } from "./flow-query";
+import type { FlowQuery, FlowWindow, Grouping } from "./flow-query";
+
+/**
+ * The grouping the gateway is asked for. Endpoint and Provider are both drawn from the endpoint grouping (a provider is its
+ * endpoints summed in the page), so changing between them needs no new read.
+ */
+export function readGrouping(by: Grouping): "target" | "endpoint" {
+  return by === "target" ? "target" : "endpoint";
+}
 
 export interface FlowData {
   /** Every route with requests in the window, busiest first. */
@@ -22,18 +30,21 @@ export interface FlowData {
   /** The window and key these figures were read for, so the page can say so while a newer read is outstanding. */
   window: FlowWindow;
   key: string;
+  /** What `targets` is grouped by: the route's targets, or its endpoints (`provider/model`). */
+  grouping: "target" | "endpoint";
 }
 
 export async function loadFlow(client: Client, query: FlowQuery, signal: AbortSignal): Promise<FlowData> {
   const key = query.key === "" ? undefined : query.key;
+  const grouping = readGrouping(query.by);
   const byRoute = await client.stats({ window: query.window, groupBy: "route", key }, { signal });
   const routes = byRoute.data;
   const asked = routes.find((r) => r.group === query.route);
   const chosen = asked ?? routes[0];
   if (chosen === undefined) {
-    return { routes, route: "", fellBack: query.route !== "", requests: 0, targets: [], truncated: byRoute.truncated, window: query.window, key: query.key };
+    return { routes, route: "", fellBack: query.route !== "", requests: 0, targets: [], truncated: byRoute.truncated, window: query.window, key: query.key, grouping };
   }
-  const byTarget = await client.stats({ window: query.window, groupBy: "target", route: chosen.group, key }, { signal });
+  const byTarget = await client.stats({ window: query.window, groupBy: grouping, route: chosen.group, key }, { signal });
   return {
     routes,
     route: chosen.group,
@@ -43,5 +54,6 @@ export async function loadFlow(client: Client, query: FlowQuery, signal: AbortSi
     truncated: byRoute.truncated || byTarget.truncated,
     window: query.window,
     key: query.key,
+    grouping,
   };
 }

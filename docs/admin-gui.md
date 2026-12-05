@@ -155,6 +155,14 @@ The **Show** control picks what the widths mean:
   fails over makes more than one, and the view says so. A failed part ends at a cross. It is not joined to the target that
   answered next, because the statistics count attempts per target and do not record which target followed which.
 
+**Group by** picks what a track is: a **Target** (the default), an **Endpoint** (`provider/model`) or a **Provider**. A
+provider is its endpoints summed in the page, by the part of each endpoint's name before the first `/`, from the same statistics
+the Endpoint grouping reads, so switching between those two asks the gateway for nothing new. Only the requests answered,
+the attempts and the failures are added; a group's request count is never summed, because it counts a request once per group it
+touched. A provider's track merges models that may behave differently, so the table lists its endpoints under its row. By
+provider, a dead key is one red track instead of a dozen thin ones. (A provider id that itself contained a `/` would be
+grouped by the part before it; none does today.)
+
 The route is the busiest in the window until you choose one, and then it stays: changing the window or the key keeps the route you
 are looking at (the busiest route differs from window to window, so otherwise a longer window would swap the picture for a
 different route). The **Key** filter narrows the figures to one client key, and the window is the last hour, day or week. The
@@ -352,6 +360,10 @@ The threat model of `add-ui-flow-view` was checked against what was built; each 
 | The drawing implies what the data does not say | no link from a failed part to another track; the unit (requests or attempts) is stated per perspective; `truncated` is stated | `flow-layout.test.ts`, `flow-view.test.tsx` |
 | A reader who cannot see colour or width misses a failing target | the failed part is hatched and carries its percentage, and every track is a row of text | `flow-view.test.tsx` (the table rows and the hatched, labelled part) |
 | A very large pool makes the drawing unreadable | at most 12 tracks plus a summed one; showing all is the user's choice | `flow-layout.test.ts`, `flow-view.test.tsx` |
+| A crafted link sets `by` to something else | read against a fixed list, dropped otherwise; the grouping sent to the gateway is chosen by the page, never copied from the address | `flow-query.test.ts`, `flow-data.test.ts` |
+| A provider's sum misleads (a request counted twice, an endpoint lost) | only answers, attempts and failures are summed, never the request counts; the endpoints are listed under the provider and add up to it | `flow-group.test.ts`, `flow-view.test.tsx` (`lists a provider's endpoints under its row, adding up to it`) |
+| A provider or endpoint name from the gateway contains markup | text nodes only, as for targets | `flow-view.test.tsx` (`shows a provider or endpoint name from the gateway as text`) |
+| The new control makes the page read more | Endpoint and Provider share one read; Target is the read the view already made | `flow-view.test.tsx` (`makes no new read when switching between Endpoint and Provider`) |
 
 **Not closed:** the admin API has no per-credential rate limit, so a stolen or shared `read` credential can read as fast
 as it likes (bounded cost per call only), and many visible pages add up on the gateway. It is recorded as a gap in the

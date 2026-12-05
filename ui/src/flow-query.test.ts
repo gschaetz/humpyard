@@ -4,11 +4,12 @@ import { DEFAULT_FLOW, parseFlow, serialiseFlow } from "./flow-query";
 describe("the flow query in the fragment", () => {
   it("reads what it knows and defaults the rest", () => {
     expect(parseFlow("")).toEqual(DEFAULT_FLOW);
-    expect(parseFlow("#view=flow&route=fast-thinker-public&key=alice&window=7d&perspective=failures")).toEqual({
+    expect(parseFlow("#view=flow&route=fast-thinker-public&key=alice&window=7d&perspective=failures&by=provider")).toEqual({
       route: "fast-thinker-public",
       key: "alice",
       window: "7d",
       perspective: "failures",
+      by: "provider",
     });
   });
 
@@ -22,6 +23,10 @@ describe("the flow query in the fragment", () => {
     expect(parseFlow("window=forever").window).toBe("24h");
     expect(parseFlow("window=30d").window).toBe("24h");
     expect(parseFlow("perspective=cost").perspective).toBe("traffic");
+    // The grouping is a fixed list too: anything else is the default, and nothing is repaired.
+    for (const value of ["anything-else", "Provider", "providers", "", "<img src=x>", "provider&by=endpoint"]) {
+      expect(parseFlow(`by=${encodeURIComponent(value)}`).by).toBe("target");
+    }
   });
 
   it("ignores another view's parameters", () => {
@@ -30,9 +35,9 @@ describe("the flow query in the fragment", () => {
 
   it("writes only what differs from the defaults, and reads back what it wrote", () => {
     expect(serialiseFlow(DEFAULT_FLOW)).toBe("view=flow");
-    const query = { route: "deep-thinker-public", key: "bob", window: "1h", perspective: "failures" } as const;
+    const query = { route: "deep-thinker-public", key: "bob", window: "1h", perspective: "failures", by: "endpoint" } as const;
     const written = serialiseFlow(query);
-    expect(written).toBe("view=flow&route=deep-thinker-public&key=bob&window=1h&perspective=failures");
+    expect(written).toBe("view=flow&route=deep-thinker-public&key=bob&window=1h&perspective=failures&by=endpoint");
     expect(parseFlow(written)).toEqual(query);
   });
 });

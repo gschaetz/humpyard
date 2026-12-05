@@ -183,6 +183,100 @@ describe("changing the window", () => {
   });
 });
 
+describe("grouping the tracks", () => {
+  const dead = Array.from({ length: 17 }, (_, i) => group(`kilocode/model-${i.toString()}`, { requests: 5, attempts: 5, failures: 5, answered: 0 }));
+  const endpoints = stats(...dead, group("groq/qwen", { requests: 20, attempts: 20, failures: 0, answered: 20 }), group("groq/oss", { requests: 4, attempts: 4, failures: 1, answered: 3 }));
+  const byTarget = stats(...dead.map((_, i) => group(`auto-kilocode-${i.toString()}`, { requests: 5, attempts: 5, failures: 5, answered: 0 })), group("groq-qwen", { requests: 20, attempts: 20, failures: 0, answered: 20 }));
+  const calls: StatsQuery[] = [];
+  const grouped: Client["stats"] = (q: StatsQuery = {}) => {
+    calls.push(q);
+    return Promise.resolve(q.groupBy === "route" ? stats(group("pool", { requests: 100 })) : q.groupBy === "endpoint" ? endpoints : byTarget);
+  };
+  beforeEach(() => { calls.length = 0; });
+
+  it("draws seventeen dead endpoints as one provider, entirely the failed part", async () => {
+    window.history.replaceState(null, "", "#view=flow&by=provider&perspective=failures");
+    const { container } = show(client(grouped));
+    await screen.findByRole("table");
+    const kilo = screen.getByRole("rowheader", { name: "kilocode" }).closest("tr");
+    expect(kilo?.textContent).toContain("85");
+    expect(kilo?.textContent).toContain("100%");
+    // One red track for the provider, not seventeen.
+    expect(container.querySelectorAll(".flow-failed").length).toBeLessThanOrEqual(2);
+    expect(screen.getByRole("columnheader", { name: "Provider" })).toBeTruthy();
+    expect(screen.getByRole("img").getAttribute("aria-label")).toContain("one per provider");
+  });
+
+  it("lists a provider's endpoints under its row, adding up to it", async () => {
+    window.history.replaceState(null, "", "#view=flow&by=provider&perspective=failures");
+    show(client(grouped));
+    await screen.findByRole("table");
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    const at = rows.findIndex((r) => within(r).queryByRole("rowheader", { name: "groq" }) !== null);
+    const provider = rows[at];
+    const members = [rows[at + 1], rows[at + 2]];
+    expect(members.map((r) => r?.className)).toEqual(["flow-member", "flow-member"]);
+    expect(members.map((r) => within(r as HTMLElement).getByRole("rowheader").textContent).sort()).toEqual(["oss", "qwen"]);
+    const attempts = (r: Element | undefined): number => Number(r?.querySelector('td[data-label="Attempts"]')?.textContent);
+    expect(attempts(members[0]) + attempts(members[1])).toBe(attempts(provider));
+  });
+
+  it("makes no new read when switching between Endpoint and Provider, and one when switching to Target", async () => {
+    window.history.replaceState(null, "", "#view=flow&by=endpoint&perspective=failures");
+    show(client(grouped));
+    await screen.findByRole("table");
+    const reads = calls.length;
+    fireEvent.change(screen.getByLabelText("Group by"), { target: { value: "provider" } });
+    await screen.findByRole("rowheader", { name: "kilocode" });
+    expect(calls.length).toBe(reads);
+    fireEvent.change(screen.getByLabelText("Group by"), { target: { value: "target" } });
+    await screen.findByRole("rowheader", { name: "auto-kilocode-0" });
+    expect(calls.length).toBeGreaterThan(reads);
+    expect(calls.at(-1)?.groupBy).toBe("target");
+  });
+
+  it("asks the gateway for the endpoint grouping for Endpoint and for Provider", async () => {
+    window.history.replaceState(null, "", "#view=flow&by=provider");
+    show(client(grouped));
+    await screen.findByRole("table");
+    expect(calls.map((c) => c.groupBy)).toEqual(["route", "endpoint"]);
+  });
+
+  it("uses the grouping's own word in the note, the summed track and the control that shows all", async () => {
+    window.history.replaceState(null, "", "#view=flow&by=provider");
+    show(client(grouped));
+    // Traffic: the dead provider took part and answered nothing, so it has no track, and the note says provider.
+    await screen.findByText(/1 provider took part but answered nothing/);
+    cleanup();
+    const many = stats(...Array.from({ length: 15 }, (_, i) => group(`p${i.toString().padStart(2, "0")}/m`, { answered: 10, attempts: 10, failures: 0 })));
+    window.history.replaceState(null, "", "#view=flow&by=provider");
+    show(client((q: StatsQuery = {}) => Promise.resolve(q.groupBy === "route" ? stats(group("r", { requests: 150 })) : many)));
+    expect(await screen.findByRole("rowheader", { name: "3 other providers" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show all 15 providers" })).toBeTruthy();
+  });
+
+  it("keeps the same route on the page when the grouping changes, and writes the grouping to the address", async () => {
+    show(client(grouped));
+    await screen.findByText(/pool · last 24h/);
+    fireEvent.change(screen.getByLabelText("Group by"), { target: { value: "endpoint" } });
+    await waitFor(() => { expect(window.location.hash).toContain("by=endpoint"); });
+    await screen.findByRole("rowheader", { name: "kilocode/model-0" }).catch(() => undefined);
+    expect(screen.getByText(/pool · last 24h/)).toBeTruthy();
+  });
+
+  it("shows a provider or endpoint name from the gateway as text, and an endpoint with no slash as its own provider", async () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    const odd = stats(group(`${evil}/model`, { answered: 3, attempts: 3, failures: 0 }), group("lonely", { answered: 2, attempts: 2, failures: 0 }));
+    window.history.replaceState(null, "", "#view=flow&by=provider");
+    const { container } = show(client((q: StatsQuery = {}) => Promise.resolve(q.groupBy === "route" ? stats(group("pool", { requests: 5 })) : odd)));
+    await screen.findByRole("table");
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByRole("rowheader", { name: evil })).toBeTruthy();
+    // A provider with one endpoint named without a slash has the same name on its own row and on its endpoint's row.
+    expect(screen.getAllByRole("rowheader", { name: "lonely" }).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe("what the Flow view will not do with untrusted text", () => {
   it("drops a hostile route and key from the fragment and sends neither", async () => {
     const hostile = encodeURIComponent("<img src=x onerror=alert(1)>");

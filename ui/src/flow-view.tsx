@@ -1,10 +1,12 @@
+import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { Client } from "./api/client";
 import { NAME } from "./decisions-query";
 import { clock } from "./format";
-import { loadFlow, type FlowData } from "./flow-data";
+import { loadFlow, readGrouping, type FlowData } from "./flow-data";
+import { flowGroups, modelOf, NOUNS } from "./flow-group";
 import { layoutFlow, type Layout, type Track } from "./flow-layout";
-import { DEFAULT_FLOW, FLOW_WINDOWS, PERSPECTIVES, PERSPECTIVE_LABELS, parseFlow, serialiseFlow, type FlowQuery } from "./flow-query";
+import { DEFAULT_FLOW, FLOW_WINDOWS, GROUPINGS, GROUPING_LABELS, PERSPECTIVES, PERSPECTIVE_LABELS, parseFlow, serialiseFlow, type FlowQuery, type Grouping } from "./flow-query";
 import { REFRESH_MS } from "./query";
 import { useRefreshed } from "./use-refreshed";
 
@@ -51,8 +53,10 @@ function shorten(name: string, chars = NAME_CHARS): string {
   return name.length <= chars ? name : `${name.slice(0, chars - 1)}…`;
 }
 
-function title(track: Track): string {
-  if (track.kind === "others") return `${track.count.toString()} other targets`;
+type Noun = (typeof NOUNS)[Grouping];
+
+function title(track: Track, noun: Noun): string {
+  if (track.kind === "others") return `${track.count.toString()} other ${noun.many}`;
   if (track.kind === "unanswered") return "answered by no target";
   return track.id;
 }
@@ -96,7 +100,7 @@ function Band(props: { d: string; width: number; dy: number; failed?: boolean; m
   return <path class={cls} d={props.d} style={{ strokeWidth: props.width, transform: `translateY(${props.dy.toFixed(1)}px)` }} fill="none" />;
 }
 
-function Label(props: { track: Track; layout: Layout; y: number }) {
+function Label(props: { track: Track; layout: Layout; y: number; noun: Noun }) {
   const { track, layout } = props;
   const failures = layout.perspective === "failures";
   const detail =
@@ -107,7 +111,7 @@ function Label(props: { track: Track; layout: Layout; y: number }) {
         : `${track.value.toString()} requests · ${percent(track.share)}`;
   return (
     <g class="flow-label">
-      <text x={LABEL_X} y={props.y - 3} class="flow-name">{shorten(track.kind === "target" ? track.id : title(track))}</text>
+      <text x={LABEL_X} y={props.y - 3} class="flow-name">{shorten(track.kind === "target" ? track.id : title(track, props.noun))}</text>
       <text x={LABEL_X} y={props.y + 12} class="flow-detail">{detail}</text>
     </g>
   );
@@ -118,10 +122,11 @@ function Label(props: { track: Track; layout: Layout; y: number }) {
  * Failures the failed part is a hatched band beside the one that succeeded; it ends at a cross, because the statistics do
  * not say which target an attempt went on to. Every figure is also in the table below, and names are text nodes.
  */
-function Diagram(props: { layout: Layout; route: string; window: string }) {
+function Diagram(props: { layout: Layout; route: string; window: string; by: Grouping }) {
+  const noun = NOUNS[props.by];
   const { layout } = props;
   const { placed, trunk, mid, height } = place(layout.tracks);
-  const name = `${props.route}: ${layout.trunk.toString()} ${layout.unit} in the last ${props.window}, drawn as ${layout.tracks.length.toString()} tracks (${PERSPECTIVE_LABELS[layout.perspective]}). The table below has the figures.`;
+  const name = `${props.route}: ${layout.trunk.toString()} ${layout.unit} in the last ${props.window}, drawn as ${layout.tracks.length.toString()} tracks, one per ${noun.one} (${PERSPECTIVE_LABELS[layout.perspective]}). The table below has the figures.`;
   return (
     <svg class="flow" viewBox={`0 0 ${WIDTH.toString()} ${height.toFixed(0)}`} role="img" aria-label={name}>
       <defs>
@@ -142,14 +147,14 @@ function Diagram(props: { layout: Layout; route: string; window: string }) {
         const muted = track.kind !== "target";
         return (
           <g key={track.id}>
-            <title>{title(track)}</title>
+            <title>{title(track, noun)}</title>
             <Band d={d} width={okWidth} dy={-failedWidth / 2} muted={muted} />
             <Band d={d} width={failedWidth} dy={okWidth / 2} failed />
             {failedWidth > 0 && (
               <path class="flow-cross" d={`M${(TRACK_END_X + 6).toString()},${(to + okWidth / 2 - 5).toFixed(1)} l10,10 m-10,0 l10,-10`} fill="none" />
             )}
             <circle cx={RING_X} cy={to} r={7} class="flow-ring" />
-            <Label track={track} layout={layout} y={to} />
+            <Label track={track} layout={layout} y={to} noun={noun} />
           </g>
         );
       })}
@@ -159,8 +164,9 @@ function Diagram(props: { layout: Layout; route: string; window: string }) {
   );
 }
 
-function Table(props: { layout: Layout }) {
+function Table(props: { layout: Layout; by: Grouping }) {
   const { layout } = props;
+  const noun = NOUNS[props.by];
   const rows = layout.tracks;
   return (
     <table class="flow-table">
@@ -168,18 +174,31 @@ function Table(props: { layout: Layout }) {
         Each track as text. In {PERSPECTIVE_LABELS[layout.perspective]}, share is of the {layout.trunk.toString()} {layout.unit} on the trunk.
       </caption>
       <thead>
-        <tr><th>Target</th><th>Answered</th><th>Share</th><th>Attempts</th><th>Failures</th><th>Failure rate</th></tr>
+        <tr><th>{GROUPING_LABELS[props.by]}</th><th>Answered</th><th>Share</th><th>Attempts</th><th>Failures</th><th>Failure rate</th></tr>
       </thead>
       <tbody>
         {rows.map((t) => (
-          <tr key={t.id}>
-            <th scope="row">{title(t)}</th>
-            <td data-label="Answered">{t.kind === "unanswered" ? "none" : t.answered.toString()}</td>
-            <td data-label="Share">{percent(t.share)}</td>
-            <td data-label="Attempts">{t.kind === "unanswered" ? "—" : t.attempts.toString()}</td>
-            <td data-label="Failures">{t.kind === "unanswered" ? "—" : t.failures.toString()}</td>
-            <td data-label="Failure rate">{t.kind === "unanswered" || t.attempts === 0 ? "—" : percent(t.failures / t.attempts)}</td>
-          </tr>
+          <Fragment key={t.id}>
+            <tr>
+              <th scope="row">{title(t, noun)}</th>
+              <td data-label="Answered">{t.kind === "unanswered" ? "none" : t.answered.toString()}</td>
+              <td data-label="Share">{percent(t.share)}</td>
+              <td data-label="Attempts">{t.kind === "unanswered" ? "—" : t.attempts.toString()}</td>
+              <td data-label="Failures">{t.kind === "unanswered" ? "—" : t.failures.toString()}</td>
+              <td data-label="Failure rate">{t.kind === "unanswered" || t.attempts === 0 ? "—" : percent(t.failures / t.attempts)}</td>
+            </tr>
+            {/* A provider's endpoints, so what its track merges is still written down. */}
+            {t.members.map((m) => (
+              <tr key={m.group} class="flow-member">
+                <th scope="row">{modelOf(m.group)}</th>
+                <td data-label="Answered">{m.answered.toString()}</td>
+                <td data-label="Share">{percent(layout.trunk > 0 ? (layout.perspective === "traffic" ? m.answered : m.attempts) / layout.trunk : 0)}</td>
+                <td data-label="Attempts">{m.attempts.toString()}</td>
+                <td data-label="Failures">{m.failures.toString()}</td>
+                <td data-label="Failure rate">{m.attempts === 0 ? "—" : percent(m.failures / m.attempts)}</td>
+              </tr>
+            ))}
+          </Fragment>
         ))}
       </tbody>
     </table>
@@ -192,7 +211,8 @@ function Controls(props: { query: FlowQuery; data: FlowData | null; onChange: (p
   // A route in the link that has no traffic is still named, so the choice in force is never hidden.
   const named = query.route !== "" && !routes.some((r) => r.group === query.route);
   // "Busiest" is only the first pick: the busiest route differs from window to window, so a change of window or key keeps the
-  // route being looked at instead of swapping the picture for another route.
+  // route being looked at instead of swapping the picture for another route. A change of grouping needs no pin: the route
+  // totals do not depend on it, and pinning would change the read's key and read again for nothing.
   // Only a name the fragment would accept is pinned, so what is written to the address is always something it reads back.
   const pin: Partial<FlowQuery> = query.route === "" && data !== null && NAME.test(data.route) ? { route: data.route } : {};
   return (
@@ -209,6 +229,12 @@ function Controls(props: { query: FlowQuery; data: FlowData | null; onChange: (p
         Show{" "}
         <select value={query.perspective} onChange={(e) => { onChange({ perspective: parseFlow(`perspective=${e.currentTarget.value}`).perspective }); }}>
           {PERSPECTIVES.map((p) => <option key={p} value={p}>{PERSPECTIVE_LABELS[p]}</option>)}
+        </select>
+      </label>
+      <label>
+        Group by{" "}
+        <select value={query.by} onChange={(e) => { onChange({ by: parseFlow(`by=${e.currentTarget.value}`).by }); }}>
+          {GROUPINGS.map((g) => <option key={g} value={g}>{GROUPING_LABELS[g]}</option>)}
         </select>
       </label>
       <label>
@@ -235,13 +261,17 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
   const { client } = props;
   const [query, change] = useFlowQuery();
   const [showAll, setShowAll] = useState(false);
-  const read = useRefreshed<FlowData>((signal) => loadFlow(client, query, signal), JSON.stringify(query), REFRESH_MS["1m"], props.onRefused);
+  // Endpoint and Provider are drawn from the same read, so the key follows what is asked of the gateway, not the grouping.
+  const read = useRefreshed<FlowData>((signal) => loadFlow(client, query, signal), JSON.stringify({ ...query, by: readGrouping(query.by) }), REFRESH_MS["1m"], props.onRefused);
   const { data, failure } = read;
   const flow = data?.value ?? null;
-  const layout = flow === null ? null : layoutFlow(flow.requests, flow.targets, query.perspective, showAll);
+  // What the figures on the page are grouped by: what was read, until the read for the chosen grouping lands.
+  const drawnBy: Grouping = flow === null ? query.by : flow.grouping === "target" ? "target" : query.by === "target" ? "endpoint" : query.by;
+  const noun = NOUNS[drawnBy];
+  const layout = flow === null ? null : layoutFlow(flow.requests, flowGroups(flow.targets, drawnBy), query.perspective, showAll);
   const longer = FLOW_WINDOWS.filter((w) => FLOW_WINDOWS.indexOf(w) > FLOW_WINDOWS.indexOf(query.window));
   // The figures on the page belong to the window and key they were read for, which is not the query's until the new read lands.
-  const pending = flow !== null && (flow.window !== query.window || flow.key !== query.key);
+  const pending = flow !== null && (flow.window !== query.window || flow.key !== query.key || flow.grouping !== readGrouping(query.by));
 
   return (
     <section class="flow-view">
@@ -288,7 +318,7 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
           )}
           {layout.perspective === "traffic" && layout.silent > 0 && (
             <p class="muted">
-              {layout.silent.toString()} {layout.silent === 1 ? "target" : "targets"} took part but answered nothing, so
+              {layout.silent.toString()} {layout.silent === 1 ? noun.one : noun.many} took part but answered nothing, so
               {layout.silent === 1 ? " it has" : " they have"} no track here.{" "}
               <button type="button" onClick={() => { change({ perspective: "failures" }); }}>Show Failures</button>
             </p>
@@ -297,12 +327,12 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
             <p class="status">No target answered a request on this route in the last {query.window}.</p>
           ) : (
             <>
-              <Diagram layout={layout} route={flow.route} window={query.window} />
-              <Table layout={layout} />
+              <Diagram layout={layout} route={flow.route} window={flow.window} by={drawnBy} />
+              <Table layout={layout} by={drawnBy} />
               {(layout.hidden > 0 || showAll) && layout.all.length > 12 && (
                 <p class="muted">
                   <button type="button" onClick={() => { setShowAll(!showAll); }}>
-                    {showAll ? "Show the widest 12" : `Show all ${layout.all.length.toString()} targets`}
+                    {showAll ? "Show the widest 12" : `Show all ${layout.all.length.toString()} ${noun.many}`}
                   </button>
                 </p>
               )}
