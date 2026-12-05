@@ -16,6 +16,12 @@ export type Perspective = (typeof PERSPECTIVES)[number];
 
 export const PERSPECTIVE_LABELS: Record<Perspective, string> = { traffic: "Traffic", failures: "Failures" };
 
+/** What a track is: a target, an endpoint (`provider/model`) or a provider (its endpoints summed). */
+export const GROUPINGS = ["target", "endpoint", "provider"] as const;
+export type Grouping = (typeof GROUPINGS)[number];
+
+export const GROUPING_LABELS: Record<Grouping, string> = { target: "Target", endpoint: "Endpoint", provider: "Provider" };
+
 export interface FlowQuery {
   /** The route drawn; empty means the busiest route in the window. */
   route: string;
@@ -23,9 +29,11 @@ export interface FlowQuery {
   key: string;
   window: FlowWindow;
   perspective: Perspective;
+  /** What a track is. */
+  by: Grouping;
 }
 
-export const DEFAULT_FLOW: FlowQuery = { route: "", key: "", window: "24h", perspective: "traffic" };
+export const DEFAULT_FLOW: FlowQuery = { route: "", key: "", window: "24h", perspective: "traffic", by: "target" };
 
 function name(value: string | null): string {
   return value !== null && NAME.test(value) ? value : "";
@@ -39,6 +47,7 @@ export function parseFlow(fragment: string): FlowQuery {
     key: name(params.get("key")),
     window: FLOW_WINDOWS.find((w) => w === params.get("window")) ?? DEFAULT_FLOW.window,
     perspective: PERSPECTIVES.find((p) => p === params.get("perspective")) ?? DEFAULT_FLOW.perspective,
+    by: GROUPINGS.find((g) => g === params.get("by")) ?? DEFAULT_FLOW.by,
   };
 }
 
@@ -49,5 +58,6 @@ export function serialiseFlow(query: FlowQuery): string {
   if (query.key !== "") params.set("key", query.key);
   if (query.window !== DEFAULT_FLOW.window) params.set("window", query.window);
   if (query.perspective !== DEFAULT_FLOW.perspective) params.set("perspective", query.perspective);
+  if (query.by !== DEFAULT_FLOW.by) params.set("by", query.by);
   return params.toString();
 }

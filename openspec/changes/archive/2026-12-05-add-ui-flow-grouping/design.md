@@ -27,7 +27,7 @@ The Flow view (`add-ui-flow-view`, `fix-ui-flow-window-switch`) draws one route 
 
 **Words follow the grouping.** "Target", "endpoint" and "provider" are chosen from the grouping in the table's heading, the "N other …" track, the note about members that took part but answered nothing, and the drawing's accessible name.
 
-**The fragment.** `by=target|endpoint|provider`, default target, parsed in `flow-query.ts` against the fixed list, and left out of the fragment when it is the default. A change of grouping pins the route like a change of window or key does.
+**The fragment.** `by=target|endpoint|provider`, default target, parsed in `flow-query.ts` against the fixed list, and left out of the fragment when it is the default. A change of grouping does not pin the route (a change of window or key does): the route totals come from a read that does not depend on the grouping, so the busiest route cannot change, and pinning would change the read's key and read again for nothing.
 
 ## Threat model
 

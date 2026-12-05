@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { group } from "./fixtures";
+import { byProvider } from "./flow-group";
 import { layoutFlow, MAX_TRACKS, MIN_PX, TRUNK_PX } from "./flow-layout";
 
 describe("the flow layout in the Traffic perspective", () => {
@@ -107,5 +108,23 @@ describe("an empty route", () => {
     expect(layout.trunk).toBe(0);
     expect(layout.tracks).toEqual([]);
     expect(layoutFlow(0, [group("a", { answered: 0, attempts: 0, failures: 0 })], "failures").tracks).toEqual([]);
+  });
+});
+
+describe("a provider's members", () => {
+  it("are carried on its track, for the table, and are empty on the summed and unanswered tracks", () => {
+    const endpoints = [
+      group("kilocode/a", { answered: 6, attempts: 8, failures: 2 }),
+      group("kilocode/b", { answered: 2, attempts: 2, failures: 0 }),
+      group("groq/x", { answered: 4, attempts: 4, failures: 0 }),
+    ];
+    const layout = layoutFlow(20, byProvider(endpoints), "traffic");
+    const kilo = layout.tracks.find((t) => t.id === "kilocode");
+    expect(kilo?.members.map((m) => m.group)).toEqual(["kilocode/a", "kilocode/b"]);
+    expect([kilo?.answered, kilo?.attempts, kilo?.failures]).toEqual([8, 10, 2]);
+    expect(layout.tracks.find((t) => t.kind === "unanswered")?.members).toEqual([]);
+    const pool = Array.from({ length: 15 }, (_, i) => group(`p${i.toString().padStart(2, "0")}/m`, { answered: 10 - (i % 5) }));
+    const many = layoutFlow(500, byProvider(pool), "traffic");
+    expect(many.tracks.find((t) => t.kind === "others")?.members).toEqual([]);
   });
 });
