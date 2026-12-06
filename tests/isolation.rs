@@ -27,6 +27,11 @@
 //! that, an unloaded-against-unloaded check shows the machine is quiet enough to decide: if two unloaded halves
 //! differ by more than the threshold the test says it is too noisy, after three attempts, instead of passing.
 //!
+//! The two tests here take turns (`SERIAL`). Run by the default test runner they would run at the same time, and each
+//! one measures latency on a machine the other is loading: the contention test saw the other test's looping reads in
+//! its pruning halves and not in its first rounds' baseline, which failed CI with request p99 up 2 to 3 ms in the rounds that
+//! overlapped and unchanged in the one that did not.
+//!
 //! The load asks for a different window each time, so the shared results of identical reads cannot make it cheap.
 //! The gate means at most one of its reads computes at a time; the rest are shed with 503, which it counts.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test scaffolding
@@ -49,6 +54,10 @@ use humpyard::ledger::Ledger;
 use humpyard::server;
 
 const DAY_MS: i64 = 86_400_000;
+
+/// Held for the whole of each test, so the two never run at once: a latency measurement is only worth anything on a machine
+/// nothing else of ours is loading. It does not depend on the test runner's thread count.
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Request traffic: 16 concurrent requests against a 5 ms upstream, so a stalled worker shows as a large p99.
 const CONCURRENCY: usize = 16;
 const UPSTREAM_DELAY: Duration = Duration::from_millis(5);
@@ -446,6 +455,7 @@ fn failures(f: &Findings) -> Vec<String> {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "isolation test; run explicitly with --ignored (CI runs it in release mode)"]
 async fn admin_reads_do_not_move_the_request_path() {
+    let _alone = SERIAL.lock().await;
     let rows = env_usize("ISOLATION_ROWS", 100_000) as u64;
     let requests = env_usize("ISOLATION_REQUESTS", 4_000);
     let rounds = env_usize("ISOLATION_ROUNDS", 5);
@@ -763,6 +773,7 @@ fn contention_failures(f: &ContentionFindings) -> Vec<String> {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "isolation test; run explicitly with --ignored (CI runs it in release mode)"]
 async fn a_large_prune_does_not_move_the_request_path_or_block_writes() {
+    let _alone = SERIAL.lock().await;
     let rows = env_usize("ISOLATION_EXPIRED_ROWS", 450_000) as u64;
     let requests = env_usize("ISOLATION_REQUESTS", 4_000);
     let rounds = env_usize("ISOLATION_CONTENTION_ROUNDS", 3);
