@@ -10,12 +10,26 @@ use std::time::{Duration, Instant};
 
 use super::common;
 
+/// A port for a child process to listen on. The child binds it after this returns, so it has to be one nothing else will
+/// take in between. Asking the OS for port 0 and dropping the listener is not: the OS may hand the same port to the next
+/// caller, and the ephemeral range is also where this process's own outgoing connections take their source ports, so a
+/// parallel test's connection can sit on it. Ports are taken instead from a range below every OS's ephemeral range, from
+/// a window that depends on the process (`up_run` and `up_local` run side by side) and one at a time from a counter, so two
+/// tests in a process never get the same one. A port something else is already listening on is skipped.
 pub fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    use std::sync::atomic::{AtomicU32, Ordering};
+    const BASE: u32 = 20_000;
+    const WINDOW: u32 = 100;
+    const WINDOWS: u32 = 100;
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let start = std::process::id() % WINDOWS * WINDOW;
+    loop {
+        let offset = (start + NEXT.fetch_add(1, Ordering::SeqCst)) % (WINDOWS * WINDOW);
+        let port = u16::try_from(BASE + offset).unwrap();
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 pub fn state(name: &str) -> PathBuf {
