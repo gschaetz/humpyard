@@ -371,3 +371,23 @@ fn a_state_directory_others_can_use_is_refused_and_says_how_to_fix_it() {
     up.wait_for_stderr("chmod 700");
     assert!(!connects(port) && !connects(ui_port), "nothing was started");
 }
+
+#[test]
+fn test_ports_are_never_handed_out_twice_and_stay_below_the_ephemeral_range() {
+    // Many threads at once, as the tests of this binary run: no port may come back twice.
+    let handles: Vec<_> = (0..8)
+        .map(|_| std::thread::spawn(|| (0..40).map(|_| free_port()).collect::<Vec<_>>()))
+        .collect();
+    let mut ports: Vec<u16> = handles
+        .into_iter()
+        .flat_map(|h| h.join().unwrap())
+        .collect();
+    assert_eq!(ports.len(), 320);
+    assert!(
+        ports.iter().all(|p| (20_000..30_000).contains(p)),
+        "{ports:?}"
+    );
+    ports.sort_unstable();
+    ports.dedup();
+    assert_eq!(ports.len(), 320, "a port was handed out twice");
+}
