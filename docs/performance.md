@@ -30,6 +30,12 @@ The isolation tests take `ISOLATION_WORKERS` (the gateway's worker threads, defa
 `ISOLATION_EXPIRED_ROWS`, `ISOLATION_REQUESTS` and `ISOLATION_ROUNDS` to change their size; the recorded verdicts
 use the defaults.
 
+The two isolation tests take turns (a lock held for each whole test), whatever the test runner's thread count. They used to run
+at the same time, so each measured latency on a machine the other was loading: on 2026-12-06 the contention test failed CI four
+times in a row (two attempts on a release PR, two on `main`) with request p99 up 2 to 3 ms in the two rounds that overlapped the
+admin-reads test and unchanged in the round that did not, against a no-prune baseline steady within 0.4 ms. Nothing under `src/`
+had changed, and the same tests passed on the next run.
+
 ## What the ledger keeps, and what it prunes
 
 | Table | Holds | Pruned? | Setting |
