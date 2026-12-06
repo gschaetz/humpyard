@@ -185,6 +185,14 @@ statistics read. The selection is in the address (`pick`: a name, an endpoint wi
 grouping, window or key changes, and a `pick` that names no track of the figures is dropped with a note. The summed
 "N other" track cannot be selected.
 
+Each track also shows its **p90** time to answer, in its label and in a column of the table, written as the Models table writes a
+duration (`2,100 ms`). It is the gateway's own p90 over the answer calls of that target or endpoint *on the route and in the window
+being shown*, so a target two routes share shows each its own; a track that never answered shows a dash and not zero. For a
+**Provider** the gateway cannot give one: a percentile of several endpoints together cannot be computed from their own
+percentiles, so the page shows the highest p90 among the provider's endpoints and words it "at most" (the provider's real p90 is
+no higher), and the table lists each endpoint's own below it. The summed "N other" track is worded the same way. The statistics
+already carry the figure, so it asks the gateway for nothing new.
+
 The table's headers sort its rows by any column (names A to Z, figures largest first; press again to reverse). The sort orders the
 table only: the drawing keeps its own order and its own choice of which tracks are drawn, the endpoints of a provider stay under
 it, and a sort is not kept in the address and asks the gateway for nothing. On a phone the table is a list without headers, so
@@ -386,6 +394,9 @@ The threat model of `add-ui-flow-view` was checked against what was built; each 
 | A provider's failure message or a key or route in a decision contains markup | rendered as text by the shared rows | `flow-drilldown.test.tsx` (`renders a hostile key or route from a decision as text`) |
 | The list is read as complete when it is not | it states matched out of read, and that it covers only the newest decisions when the limit was hit; the page never says none exist | `flow-drilldown.test.tsx` (`what the list says it covers`) |
 | A selection stays on a picture it was not made in | cleared when the route, grouping, window or key changes | `flow-drilldown.test.tsx` (`a selection does not outlive what it was made in`) |
+| A provider's p90 is read as the gateway's own figure | worded "at most" (the largest of its endpoints' p90s, never a sum or average); each endpoint's own p90 is listed under it | `flow-group.test.ts`, `flow-layout.test.ts`, `flow-latency.test.tsx` |
+| A track with no answers shows `0 ms` and looks fast | a null p90 shows a dash and no label figure | `flow-latency.test.tsx` (`shows no p90 where a track never answered`) |
+| The new column makes the page read more | no new request: the figure comes from groups already read | `flow-latency.test.tsx` (`sorts by p90 without touching ... the reads`) |
 | A sort misleads by reordering a capped list | the table holds every drawn row (the cap is applied before it), the drawing is unchanged and says so | `flow-drilldown.test.tsx` (`sorting the table`), `flow-sort.test.ts` |
 
 **Not closed:** the admin API has no per-credential rate limit, so a stolen or shared `read` credential can read as fast

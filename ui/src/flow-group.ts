@@ -14,6 +14,13 @@ export interface FlowGroup {
   answered: number;
   attempts: number;
   failures: number;
+  /** The p90 time to answer in milliseconds, as the statistics give it; none when the group had no answer calls. */
+  p90?: number | null;
+  /**
+   * True when `p90` is an upper bound and not the gateway's own figure: a provider's, because a percentile of several endpoints
+   * together cannot be computed from their own percentiles. The union's p90 is at most the largest of the parts' p90s.
+   */
+  p90Bound?: boolean;
   /** For a provider: the endpoints that were summed, widest first. */
   members?: readonly FlowGroup[];
 }
@@ -38,7 +45,13 @@ export function modelOf(endpoint: string): string {
 }
 
 function plain(g: StatsGroup): FlowGroup {
-  return { group: g.group, answered: g.answered, attempts: g.attempts, failures: g.failures };
+  return { group: g.group, answered: g.answered, attempts: g.attempts, failures: g.failures, p90: g.latency_ms.p90, p90Bound: false };
+}
+
+/** The largest of the figures that exist, or none: what a union's p90 is at most. Never a sum or an average. */
+export function highest(values: readonly (number | null | undefined)[]): number | null {
+  const present = values.filter((v): v is number => typeof v === "number");
+  return present.length === 0 ? null : Math.max(...present);
 }
 
 /** Each endpoint group summed into its provider, the endpoints kept as the provider's members. */
@@ -53,6 +66,8 @@ export function byProvider(groups: readonly StatsGroup[]): FlowGroup[] {
     answered: members.reduce((sum, m) => sum + m.answered, 0),
     attempts: members.reduce((sum, m) => sum + m.attempts, 0),
     failures: members.reduce((sum, m) => sum + m.failures, 0),
+    p90: highest(members.map((m) => m.p90)),
+    p90Bound: true,
     members: [...members].sort((a, b) => b.attempts - a.attempts || a.group.localeCompare(b.group)),
   }));
 }

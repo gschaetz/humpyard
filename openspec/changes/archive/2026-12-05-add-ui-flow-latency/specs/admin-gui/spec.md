@@ -5,7 +5,7 @@ The Flow view SHALL show each track's p90 time to answer, taken from the statist
 
 #### Scenario: A target's p90
 - **WHEN** a target's group has a p90 of 2,100 ms
-- **THEN** its label and its table row show 2.1 s
+- **THEN** its label and its table row show 2,100 ms
 
 #### Scenario: A track that never answered
 - **WHEN** a target took part but answered nothing, so its p90 is null
@@ -20,7 +20,7 @@ In the Provider grouping the view SHALL NOT present a figure for a provider as t
 
 #### Scenario: A provider with two endpoints
 - **WHEN** a provider's endpoints have p90 of 900 ms and 3,000 ms
-- **THEN** the provider shows "at most 3.0 s" and its endpoint rows show 900 ms and 3.0 s
+- **THEN** the provider shows "at most 3,000 ms" and its endpoint rows show 900 ms and 3,000 ms
 
 #### Scenario: A provider whose endpoints never answered
 - **WHEN** none of a provider's endpoints has a p90

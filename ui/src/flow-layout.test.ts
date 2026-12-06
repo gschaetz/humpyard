@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { group } from "./fixtures";
-import { byProvider } from "./flow-group";
+import { byProvider, flowGroups } from "./flow-group";
 import { layoutFlow, MAX_TRACKS, MIN_PX, TRUNK_PX } from "./flow-layout";
 
 describe("the flow layout in the Traffic perspective", () => {
@@ -128,3 +128,26 @@ describe("a provider's members", () => {
     expect(many.tracks.find((t) => t.kind === "others")?.members).toEqual([]);
   });
 });
+
+describe("the p90 on a track", () => {
+  const lat = (p90: number | null) => ({ latency_ms: { p50: p90, p90, p99: p90 } });
+
+  it("is carried from the group, exact for a target and none when the group has none", () => {
+    const layout = layoutFlow(100, flowGroups([group("a", { answered: 60, ...lat(2100) }), group("b", { answered: 40, ...lat(null) })], "target"), "traffic");
+    expect(layout.tracks.map((t) => [t.id, t.p90, t.p90Bound])).toEqual([["a", 2100, false], ["b", null, false]]);
+  });
+
+  it("is an upper bound for a provider, and for the summed others track the largest of what it sums", () => {
+    const providers = flowGroups([group("p/a", { answered: 5, ...lat(800) }), group("p/b", { answered: 5, ...lat(1500) })], "provider");
+    expect(layoutFlow(10, providers, "traffic").tracks[0]).toMatchObject({ id: "p", p90: 1500, p90Bound: true });
+    const many = Array.from({ length: MAX_TRACKS + 2 }, (_, i) => group(`t${i.toString().padStart(2, "0")}`, { answered: 100 - i, ...lat(100 + i) }));
+    const others = layoutFlow(1000, flowGroups(many, "target"), "traffic").tracks.find((t) => t.kind === "others");
+    expect(others).toMatchObject({ p90: 100 + MAX_TRACKS + 1, p90Bound: true });
+  });
+
+  it("is none on the track for what nothing answered", () => {
+    const layout = layoutFlow(100, flowGroups([group("a", { answered: 90, ...lat(500) })], "target"), "traffic");
+    expect(layout.tracks.find((t) => t.kind === "unanswered")).toMatchObject({ p90: null, p90Bound: false });
+  });
+});
+

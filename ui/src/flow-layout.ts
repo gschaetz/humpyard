@@ -10,7 +10,7 @@
  *   sum of the attempts. The statistics do not say which target an attempt went on to, so a failed part is only a part: nothing
  *   here links it to another track.
  */
-import type { FlowGroup } from "./flow-group";
+import { highest, type FlowGroup } from "./flow-group";
 import type { Perspective } from "./flow-query";
 
 /** How many targets are drawn before the rest are summed into one track. */
@@ -43,6 +43,9 @@ export interface Track {
   failures: number;
   /** For a provider track: the endpoints it sums, for the table. Empty for every other kind of track. */
   members: readonly FlowGroup[];
+  /** The p90 time to answer in milliseconds, or null when there is none; `p90Bound` says it is an upper bound, not the gateway's figure. */
+  p90: number | null;
+  p90Bound: boolean;
 }
 
 export interface Layout {
@@ -66,8 +69,8 @@ function px(value: number, trunk: number): number {
   return Math.max(MIN_PX, (value / trunk) * TRUNK_PX);
 }
 
-type Raw = Pick<Track, "answered" | "attempts" | "failures">;
-const NO_RAW: Raw = { answered: 0, attempts: 0, failures: 0 };
+type Raw = Pick<Track, "answered" | "attempts" | "failures" | "p90" | "p90Bound">;
+const NO_RAW: Raw = { answered: 0, attempts: 0, failures: 0, p90: null, p90Bound: false };
 
 function track(id: string, kind: Track["kind"], ok: number, failed: number, trunk: number, raw: Raw, count = 1, members: readonly FlowGroup[] = []): Track {
   const value = ok + failed;
@@ -94,7 +97,7 @@ export function layoutFlow(trunkRequests: number, groups: readonly FlowGroup[], 
   const traffic = perspective === "traffic";
   const targets = groups.map((g) => ({
     id: g.group,
-    raw: { answered: g.answered, attempts: g.attempts, failures: g.failures },
+    raw: { answered: g.answered, attempts: g.attempts, failures: g.failures, p90: g.p90 ?? null, p90Bound: g.p90Bound ?? false },
     members: g.members ?? [],
     ok: traffic ? g.answered : g.attempts - g.failures,
     failed: traffic ? 0 : g.failures,
@@ -118,6 +121,9 @@ export function layoutFlow(trunkRequests: number, groups: readonly FlowGroup[], 
       answered: rest.reduce((sum, t) => sum + t.answered, 0),
       attempts: rest.reduce((sum, t) => sum + t.attempts, 0),
       failures: rest.reduce((sum, t) => sum + t.failures, 0),
+      // Several tracks together: the largest of their p90s is all that can be said, and it is an upper bound.
+      p90: highest(rest.map((t) => t.p90)),
+      p90Bound: true,
     };
     tracks.push(track("(others)", "others", ok, failed, trunk, raw, rest.length));
   }
