@@ -8,7 +8,7 @@ const routes = stats(group("fast", { requests: 100 }), group("deep", { requests:
 const targets = stats(
   group("alpha", { requests: 60, attempts: 60, failures: 0, answered: 60 }),
   group("beta", { requests: 30, attempts: 30, failures: 0, answered: 30 }),
-  group("dead", { requests: 5, attempts: 5, failures: 5, answered: 0 }),
+  group("dead", { requests: 5, attempts: 5, failures: 5, answered: 0, latency_ms: { p50: null, p90: null, p99: null } }),
 );
 const standard: Client["stats"] = (q: StatsQuery = {}) => Promise.resolve(q.groupBy === "route" ? routes : targets);
 

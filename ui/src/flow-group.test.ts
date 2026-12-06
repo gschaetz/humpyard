@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { group } from "./fixtures";
-import { byProvider, flowGroups, modelOf, providerOf } from "./flow-group";
+import { byProvider, flowGroups, highest, modelOf, providerOf } from "./flow-group";
 
 describe("the provider of an endpoint", () => {
   it("is what comes before the first slash, so a model id that contains one stays whole", () => {
@@ -63,3 +63,32 @@ describe("the groups for a grouping", () => {
     expect(flowGroups(stats, "provider").map((g) => g.group).sort()).toEqual(["p", "t1"]);
   });
 });
+
+describe("the p90 time to answer", () => {
+  const lat = (p90: number | null) => ({ latency_ms: { p50: p90, p90, p99: p90 } });
+
+  it("is the gateway's own figure for a target or an endpoint, flagged as exact", () => {
+    const [one] = flowGroups([group("alpha", lat(2100))], "target");
+    expect([one?.p90, one?.p90Bound]).toEqual([2100, false]);
+    expect(flowGroups([group("a/b", lat(null))], "endpoint")[0]?.p90).toBeNull();
+  });
+
+  it("is, for a provider, the highest of its endpoints' p90, flagged as an upper bound, never a sum or an average", () => {
+    const [p] = byProvider([group("p/a", lat(900)), group("p/b", lat(3000)), group("p/c", lat(1200))]);
+    expect([p?.p90, p?.p90Bound]).toEqual([3000, true]);
+    expect(p?.members?.map((m) => m.p90)).toEqual(expect.arrayContaining([900, 3000, 1200]));
+  });
+
+  it("ignores an endpoint with no figure, and is none when no endpoint has one", () => {
+    expect(byProvider([group("p/a", lat(null)), group("p/b", lat(700))])[0]?.p90).toBe(700);
+    const none = byProvider([group("p/a", lat(null)), group("p/b", lat(null))])[0];
+    expect([none?.p90, none?.p90Bound]).toEqual([null, true]);
+  });
+
+  it("is the largest of what exists, which is what a union's p90 is at most", () => {
+    expect(highest([null, undefined, 5, 9, 2])).toBe(9);
+    expect(highest([])).toBeNull();
+    expect(highest([null, undefined])).toBeNull();
+  });
+});
+

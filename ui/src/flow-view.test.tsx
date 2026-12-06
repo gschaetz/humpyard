@@ -9,7 +9,7 @@ const routes = stats(group("fast-thinker-public", { requests: 100 }), group("dee
 const targets = stats(
   group("alpha", { requests: 60, attempts: 60, failures: 0, answered: 60 }),
   group("beta", { requests: 30, attempts: 30, failures: 0, answered: 30 }),
-  group("dead", { requests: 5, attempts: 5, failures: 5, answered: 0 }),
+  group("dead", { requests: 5, attempts: 5, failures: 5, answered: 0, latency_ms: { p50: null, p90: null, p99: null } }),
 );
 
 /** A client whose `stats` answers by grouping, and whose other reads fail the test if they are made. */

@@ -4,7 +4,7 @@ import { ApiError, type Client, type Decision } from "./api/client";
 import { DecisionsTable } from "./decision-rows";
 import { DEFAULT_DECISIONS, NAME, SINCE_MS, serialiseDecisions } from "./decisions-query";
 import { decisionsFor } from "./flow-decisions";
-import { clock } from "./format";
+import { clock, ms } from "./format";
 import { loadFlow, readGrouping, type FlowData } from "./flow-data";
 import { flowGroups, modelOf, NOUNS, type FlowGroup } from "./flow-group";
 import { layoutFlow, type Layout, type Track } from "./flow-layout";
@@ -105,6 +105,11 @@ function Band(props: { d: string; width: number; dy: number; failed?: boolean; m
   return <path class={cls} d={props.d} style={{ strokeWidth: props.width, transform: `translateY(${props.dy.toFixed(1)}px)` }} fill="none" />;
 }
 
+/** A p90 as written beside a figure: the Models table's duration, and "at most" when it is an upper bound (a provider's). */
+function p90Text(p90: number | null, bound: boolean): string {
+  return p90 === null ? "" : `p90 ${bound ? "at most " : ""}${ms(p90)}`;
+}
+
 function Label(props: { track: Track; layout: Layout; y: number; noun: Noun }) {
   const { track, layout } = props;
   const failures = layout.perspective === "failures";
@@ -114,10 +119,11 @@ function Label(props: { track: Track; layout: Layout; y: number; noun: Noun }) {
       : failures
         ? `${track.value.toString()} attempts · ${track.failed.toString()} failed (${percent(track.value > 0 ? track.failed / track.value : 0)})`
         : `${track.value.toString()} requests · ${percent(track.share)}`;
+  const latency = p90Text(track.p90, track.p90Bound);
   return (
     <g class="flow-label">
       <text x={LABEL_X} y={props.y - 3} class="flow-name">{shorten(track.kind === "target" ? track.id : title(track, props.noun))}</text>
-      <text x={LABEL_X} y={props.y + 12} class="flow-detail">{detail}</text>
+      <text x={LABEL_X} y={props.y + 12} class="flow-detail">{latency === "" ? detail : `${detail} · ${latency}`}</text>
     </g>
   );
 }
@@ -182,6 +188,7 @@ function figuresOf(t: Track): Figures {
     attempts: none ? null : t.attempts,
     failures: none ? null : t.failures,
     rate: none || t.attempts === 0 ? null : t.failures / t.attempts,
+    p90: none ? null : t.p90,
   };
 }
 
@@ -193,6 +200,7 @@ function memberFigures(m: FlowGroup, trunk: number, traffic: boolean): Figures {
     attempts: m.attempts,
     failures: m.failures,
     rate: m.attempts === 0 ? null : m.failures / m.attempts,
+    p90: m.p90 ?? null,
   };
 }
 
@@ -203,6 +211,7 @@ const COLUMNS: readonly { key: SortKey; label: (by: Grouping) => string }[] = [
   { key: "attempts", label: () => "Attempts" },
   { key: "failures", label: () => "Failures" },
   { key: "rate", label: () => "Failure rate" },
+  { key: "p90", label: () => "p90" },
 ];
 
 function ariaSort(sort: Sort | null, key: SortKey): "ascending" | "descending" | "none" {
@@ -253,6 +262,7 @@ function Table(props: { layout: Layout; by: Grouping; sort: Sort | null; onSort:
               <td data-label="Attempts">{t.kind === "unanswered" ? "—" : t.attempts.toString()}</td>
               <td data-label="Failures">{t.kind === "unanswered" ? "—" : t.failures.toString()}</td>
               <td data-label="Failure rate">{t.kind === "unanswered" || t.attempts === 0 ? "—" : percent(t.failures / t.attempts)}</td>
+              <td data-label="p90">{t.kind === "unanswered" || t.p90 === null ? "—" : `${t.p90Bound ? "at most " : ""}${ms(t.p90)}`}</td>
             </tr>
             {/* A provider's endpoints, so what its track merges is still written down. */}
             {sortRows(t.members, (m) => memberFigures(m, layout.trunk, traffic), sort).map((m) => (
@@ -263,6 +273,7 @@ function Table(props: { layout: Layout; by: Grouping; sort: Sort | null; onSort:
                 <td data-label="Attempts">{m.attempts.toString()}</td>
                 <td data-label="Failures">{m.failures.toString()}</td>
                 <td data-label="Failure rate">{m.attempts === 0 ? "—" : percent(m.failures / m.attempts)}</td>
+                <td data-label="p90">{m.p90 === null || m.p90 === undefined ? "—" : ms(m.p90)}</td>
               </tr>
             ))}
           </Fragment>

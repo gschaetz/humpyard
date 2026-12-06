@@ -3,7 +3,7 @@
  * are drawn, both made before any sort. A row without a figure (the "answered by no target" row has no attempts) goes last
  * whichever way the column runs, and ties are broken by name so the order is the same every time.
  */
-export const SORT_KEYS = ["name", "answered", "share", "attempts", "failures", "rate"] as const;
+export const SORT_KEYS = ["name", "answered", "share", "attempts", "failures", "rate", "p90"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export interface Sort {
@@ -19,6 +19,7 @@ export interface Figures {
   attempts: number | null;
   failures: number | null;
   rate: number | null;
+  p90: number | null;
 }
 
 /** A column's first click runs the way a reader wants it: names A to Z, figures largest first. */

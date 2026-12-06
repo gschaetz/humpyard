@@ -645,3 +645,9 @@ window, `curl` total time in seconds, route `fast-thinker-public`, `limit=500`.
 Limits: that route had little traffic in the last day, so the reads returned few or no rows and the times say nothing about a full 500-row
 read on a large ledger. The page's work after the read is a filter over at most 500 decisions. Selecting makes no statistics read, and a
 refresh while a track is selected is the two statistics reads plus this one.
+
+## Run 17: the p90 on the Flow view (2026-12-05)
+
+Why: the Flow view (`add-ui-flow-latency`) shows each track's p90 time to answer. It is `latency_ms.p90`, a field every statistics group already
+returns, so the view makes no new read and nothing under `src/` changed: `scripts/select-checks.py` names no check for this change and the
+isolation tests were not re-run. Nothing was measured, because there is nothing new to measure: the reads are Runs 4, 11, 13 and 15.

@@ -6,9 +6,9 @@ The Flow view says where traffic goes and where it fails, but not which track is
 
 ## What Changes
 
-- Each track's label and table row show its **p90** time to answer, written the way the Models table writes it (`840 ms`, `2.1 s`), in both perspectives. A track with no answer calls shows no figure rather than zero.
+- Each track's label and table row show its **p90** time to answer, written the way the Models table writes it (`840 ms`, `2,100 ms`), in both perspectives. A track with no answer calls shows no figure rather than zero.
 - The Flow table gets a **p90** column that sorts like the others, with a track that has no figure last either way.
-- For **Target** and **Endpoint** the figure is the gateway's own p90 for that group. For **Provider** it cannot be: a percentile of a union is not computable from the percentiles of its parts. The page shows the **highest p90 among the provider's endpoints** and says it is an upper bound ("p90 at most 2.1 s"), which is true for the union; each endpoint's own p90 is listed under the provider in the table. The summed "N others" track shows the same upper bound.
+- For **Target** and **Endpoint** the figure is the gateway's own p90 for that group. For **Provider** it cannot be: a percentile of a union is not computable from the percentiles of its parts. The page shows the **highest p90 among the provider's endpoints** and says it is an upper bound ("p90 at most 2,100 ms"), which is true for the union; each endpoint's own p90 is listed under the provider in the table. The summed "N others" track shows the same upper bound.
 - No change to what a track's width means, to the reads, or to the address.
 
 **No gateway, API or configuration change.** UI only: the figure is read from statistics groups the view already reads.
