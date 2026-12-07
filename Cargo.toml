@@ -9,6 +9,12 @@ repository = "https://github.com/gschaetz/humpyard"
 homepage = "https://humpyard.dev"
 readme = "README.md"
 
+# Line tables keep a backtrace's file and line numbers and drop the variable-level debug information only a step debugger
+# reads, which is most of what each of the integration tests' ~100 debug executables weighs. CI builds this way too
+# (`CARGO_PROFILE_DEV_DEBUG` in ci.yml); `scripts/trim-target.sh` keeps what is left from growing without bound.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = "thin"
 strip = true
