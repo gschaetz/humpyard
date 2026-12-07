@@ -68,6 +68,10 @@ keep the old `x-conductor-*` header names as history; living specs and code use 
   illustrative and wrong in places (e.g. no budget/telemetry input, targets are model ids not tags).
 - Disk use: every integration test file is its own debug executable (about 57 MB), and a new feature set or a
   dependency or compiler change leaves a new hashed copy of each beside the old ones, which Cargo never removes.
-  `target/` grows by tens of gigabytes in a day of work. If the disk is filling, check `du -sh target` first, then
-  `cargo clean` (or `cargo sweep`). Tests put their files under `tests/common`'s `scratch()`, not the system temp
-  directory, so they do not leave scattered paths there.
+  `target/` grows by tens of gigabytes in a day of work (it reached 239 GB once and filled the disk). So run
+  `scripts/trim-target.sh` as a routine step, not when the disk is already full: before the full local gate
+  (`cargo clippy` then `cargo test`) and after merging a PR. It does nothing under 30 GB; above that it removes
+  `target/debug/incremental`, then all of `target/debug` (never `target/release`), and the next build regenerates it.
+  The dev profile builds with line tables only (`Cargo.toml`), which keeps backtraces readable and the executables small.
+  Tests put their files under `tests/common`'s `scratch()`, not the system temp directory, so they do not leave
+  scattered paths there.
