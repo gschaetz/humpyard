@@ -6,6 +6,7 @@ import { contractNotice } from "./api/version";
 import badge from "./assets/humpyard-badge.svg";
 import { DecisionsView } from "./decisions-view";
 import { FlowView } from "./flow-view";
+import { OverridesView } from "./overrides-view";
 import { UpHome } from "./home";
 import { takeTokenFromLocation } from "./link-token";
 import { QueryView } from "./query-view";
@@ -170,6 +171,8 @@ export function App(props: { client?: Client; local?: LocalClient }) {
               <QuotaView client={client} onRefused={refused} />
             ) : view === "flow" ? (
               <FlowView client={client} onRefused={refused} up={phase.up !== null} />
+            ) : view === "overrides" ? (
+              <OverridesView client={client} onRefused={refused} />
             ) : phase.up === null ? (
               <QueryView client={client} onRefused={refused} />
             ) : (

@@ -20,15 +20,15 @@ The admin page SHALL have an Overrides view, chosen by the address like the othe
 - **THEN** it is shown as text
 
 ### Requirement: The Overrides view says what an override can cause
-The Overrides view SHALL state that an override only removes, expires, and fails closed, so that an override which leaves a route with no target makes that route answer 503 until it expires or is removed. When no override is in force it SHALL say so and that every target is eligible apart from endpoint health. When the gateway keeps no override store it SHALL say that overrides need a ledger and show nothing else.
+The Overrides view SHALL state that an override only removes, expires, and fails closed, so that an override which leaves a route with no target makes that route answer 503 until it expires or is removed. When no override is in force it SHALL say so, that every target is eligible apart from endpoint health, and that a gateway without a `[ledger]` cannot hold overrides and lists none (the endpoint answers an empty list either way, so the page cannot tell which it is).
 
 #### Scenario: Nothing in force
 - **WHEN** the list is empty
 - **THEN** the view says no override is in force and that every target is eligible apart from health
 
-#### Scenario: No override store
-- **WHEN** the gateway answers that overrides need a ledger
-- **THEN** the view says so and lists nothing
+#### Scenario: An empty list cannot tell why it is empty
+- **WHEN** the list is empty
+- **THEN** the view also says that a gateway without a `[ledger]` cannot hold overrides and lists none, because the endpoint answers an empty list in both cases
 
 ### Requirement: The Overrides view can show what ended
 The Overrides view SHALL have a history switch, kept in the address, that adds the overrides that ended in the last 30 days, each with how it ended and when, apart from the ones in force. The switch off SHALL show only the ones in force.
