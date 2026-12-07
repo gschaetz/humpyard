@@ -657,3 +657,10 @@ refresh while a track is selected is the two statistics reads plus this one.
 Why: the Flow view (`add-ui-flow-latency`) shows each track's p90 time to answer. It is `latency_ms.p90`, a field every statistics group already
 returns, so the view makes no new read and nothing under `src/` changed: `scripts/select-checks.py` names no check for this change and the
 isolation tests were not re-run. Nothing was measured, because there is nothing new to measure: the reads are Runs 4, 11, 13 and 15.
+
+## Run 18: Quota wording and the Flow decisions note (2026-12-06)
+
+Why: `add-ui-quota-and-drilldown-polish` changes how the Quota view and the Flow view's decisions list present data they already read
+(`poll_secs`, `fetched_at_ms` and each attempt's `message` are fields of `GET /admin/v1/quota` and `GET /admin/v1/decisions`). No new request
+is made and nothing under `src/` changed: `scripts/select-checks.py` names no check for this change and the isolation tests were not re-run.
+Nothing was measured, because there is nothing new to measure: the reads are Runs 16 and the Quota read of the Quota view's own change.

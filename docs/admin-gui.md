@@ -137,6 +137,12 @@ provider's status text, when it resets, and how old the reading is, from `GET /a
 not take is shown as unknown with the reason, never as a number; a percent the gateway clamped is marked; and the latest poll
 error is shown beside a fresh reading. With no quota source the view says how to add one ([Provider quota](routing.md#provider-quota)).
 
+Refresh re-reads the **gateway's** latest snapshot, not the provider: the gateway re-reads each provider on its own schedule (the
+`poll_secs` the API returns, 60 s by default, set by `quota_poll_secs`), so a refresh inside that interval shows the same numbers with
+an older age. The view says so, with the real interval, shows the time of its own read ("Read here at 12:02:44") and, for each
+provider, when the snapshot was taken from the provider ("polled at …", in your chosen zone). A refresh that worked advances the
+first; a new poll by the gateway advances the second and restarts the age.
+
 ## The Flow view
 
 `#view=flow` draws one route the way the logo does: the requests come in on a trunk, pass the switch, and fan out into a
@@ -177,13 +183,18 @@ A track can be **selected**, to see why it looks the way it does: press its name
 and a screen reader reach it) or click the track in the drawing (the drawing is an image to assistive technology, so the table
 is the keyboard route). Below the flow the page then lists the newest decisions of the route, key and window it is showing in
 which that target, endpoint or provider took part, meaning it served the request or was attempted, with a link to each
-decision's detail in the Decisions view, where a failed attempt's own error message is. The gateway cannot filter decisions
+decision's detail in the Decisions view. Under each decision the page also writes out the selected track's failed attempts, one line
+each: the attempt's outcome and the provider's own scrubbed message, as text ("upstream_error: 404: the requested model does not
+exist"), so why a track fails is on the page; a decision the track served without failing shows none. The gateway cannot filter decisions
 by track, so the page reads the newest 500 decisions of the route (the most one read returns) and keeps the ones the track took
 part in; it says "N of the newest M", and when the read hit that limit it says the list covers only the newest decisions and
 links to the Decisions view for a wider search. Nothing is read until a track is selected, and selecting makes no further
 statistics read. The selection is in the address (`pick`: a name, an endpoint with its `/`), is cleared when the route,
-grouping, window or key changes, and a `pick` that names no track of the figures is dropped with a note. The summed
-"N other" track cannot be selected.
+grouping, window or key changes, and a `pick` that names no track of the figures is removed from the address as soon as the
+figures are in, with a note saying which name was dropped until you dismiss it. Under the **Provider** grouping each endpoint listed
+under its provider can be selected too (a `pick` with a `/` is an endpoint there, one without a provider), so you can look at one
+endpoint of a provider without leaving the grouping; this reads a provider id as never containing a `/`, which none does today.
+The summed "N other" track cannot be selected.
 
 Each track also shows its **p90** time to answer, in its label and in a column of the table, written as the Models table writes a
 duration (`2,100 ms`). It is the gateway's own p90 over the answer calls of that target or endpoint *on the route and in the window
@@ -362,6 +373,7 @@ The threat model of `add-ui-decisions-and-quota-views` was checked against what 
 | Threat | Mitigation | Test |
 |---|---|---|
 | A crafted link injects text or markup through a filter, a request id or the view name | every value is read against a fixed list or a pattern and dropped otherwise; strings are rendered as text | `decisions-query.test.ts`, `views.test.ts`, `decisions-view.test.tsx` (hostile values; markup in a message) |
+| The Quota page implies the provider was re-read, or a stale snapshot looks like a refresh that did nothing | worded "Refresh re-reads the gateway's snapshot, not the provider", the interval is the API's `poll_secs`, and the page's read time is shown apart from the snapshot's | `quota-view.test.tsx` (`how and when the quota numbers were read`) |
 | A provider's error text carries script or a lure | rendered as text; the gateway scrubs and clips it | `decisions-view.test.tsx`, `quota-view.test.tsx` |
 | Content leaves the page | the API has none and only documented fields are rendered; no copy or export | `decisions-view.test.tsx` (`shows only documented fields`) |
 | A link for one view changes another | each view reads only its own parameters | `views.test.ts`, `app.test.tsx` |
@@ -390,6 +402,8 @@ The threat model of `add-ui-flow-view` was checked against what was built; each 
 | A provider or endpoint name from the gateway contains markup | text nodes only, as for targets | `flow-view.test.tsx` (`shows a provider or endpoint name from the gateway as text`) |
 | The new control makes the page read more | Endpoint and Provider share one read; Target is the read the view already made | `flow-view.test.tsx` (`makes no new read when switching between Endpoint and Provider`) |
 | A crafted link sets `pick` to markup or a very long string | read against the name pattern (segments of the name pattern joined by `/`, at most four) and dropped otherwise; shown only as text | `flow-query.test.ts`, `flow-drilldown.test.tsx` (hostile names) |
+| A failed attempt's message contains markup, or the note shows another track's failure | the message is a text node; an attempt is listed only when it is on the picked track, by the rule that also picks the decisions | `decision-rows.test.tsx`, `flow-decisions.test.ts` (`failuresOf`), `flow-drilldown.test.tsx` (hostile message, two tracks) |
+| An endpoint pick is read as a provider, or one that is not under the provider is accepted | one function decides what a pick names from the grouping and the `/`; a pick that is neither a track nor a member is dropped and reads nothing | `flow-decisions.test.ts` (`pickKind`), `flow-drilldown.test.tsx` (`an endpoint under its provider`) |
 | A crafted link makes the page read the ledger on load | a `pick` that names no track on the page makes no read; a matching one reads once, at the API's own cap, behind the refresh rules | `flow-drilldown.test.tsx` (no pick, no read; unknown pick, no read; hidden page) |
 | A provider's failure message or a key or route in a decision contains markup | rendered as text by the shared rows | `flow-drilldown.test.tsx` (`renders a hostile key or route from a decision as text`) |
 | The list is read as complete when it is not | it states matched out of read, and that it covers only the newest decisions when the limit was hit; the page never says none exist | `flow-drilldown.test.tsx` (`what the list says it covers`) |

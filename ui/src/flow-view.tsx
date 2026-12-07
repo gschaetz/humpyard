@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { ApiError, type Client, type Decision } from "./api/client";
 import { DecisionsTable } from "./decision-rows";
 import { DEFAULT_DECISIONS, NAME, SINCE_MS, serialiseDecisions } from "./decisions-query";
-import { decisionsFor } from "./flow-decisions";
+import { decisionsFor, failuresOf } from "./flow-decisions";
 import { clock, ms } from "./format";
 import { loadFlow, readGrouping, type FlowData } from "./flow-data";
 import { flowGroups, modelOf, NOUNS, type FlowGroup } from "./flow-group";
@@ -267,7 +267,13 @@ function Table(props: { layout: Layout; by: Grouping; sort: Sort | null; onSort:
             {/* A provider's endpoints, so what its track merges is still written down. */}
             {sortRows(t.members, (m) => memberFigures(m, layout.trunk, traffic), sort).map((m) => (
               <tr key={m.group} class="flow-member">
-                <th scope="row">{modelOf(m.group)}</th>
+                <th scope="row">
+                  {props.by === "provider" && PICK.test(m.group) ? (
+                    <button type="button" class="pick" aria-pressed={m.group === props.pick} title={`Show the decisions behind ${m.group}`} onClick={() => { props.onPick(m.group); }}>{modelOf(m.group)}</button>
+                  ) : (
+                    modelOf(m.group)
+                  )}
+                </th>
                 <td data-label="Answered">{m.answered.toString()}</td>
                 <td data-label="Share">{percent(layout.trunk > 0 ? (traffic ? m.answered : m.attempts) / layout.trunk : 0)}</td>
                 <td data-label="Attempts">{m.attempts.toString()}</td>
@@ -341,7 +347,7 @@ function Behind(props: { client: Client; route: string; key_: string; window: (t
               <a href={wider}>Search the Decisions view for the route and window</a>
             </p>
           )}
-          {matched.length > 0 && <DecisionsTable decisions={matched} zone="local" open={(request) => `#${serialiseDecisions({ ...DEFAULT_DECISIONS, request })}`} />}
+          {matched.length > 0 && <DecisionsTable decisions={matched} zone="local" open={(request) => `#${serialiseDecisions({ ...DEFAULT_DECISIONS, request })}`} note={(d) => failuresOf(d, by, pick)} />}
         </div>
       )}
     </section>
@@ -422,8 +428,17 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
   // A selection is kept only while it names a track of the figures shown (whatever the perspective): one that does not is
   // dropped, no decisions are read for it, and the page says so.
   const picking = query.pick !== "" && flow !== null && flow.route !== "" && !pending;
-  const picked = picking && groups.some((g) => g.group === query.pick);
-  const choose = (id: string) => { change({ pick: id === query.pick ? "" : id }); };
+  // A pick names a track, or under the Provider grouping an endpoint listed under its provider.
+  const picked = picking && groups.some((g) => g.group === query.pick || (drawnBy === "provider" && (g.members ?? []).some((m) => m.group === query.pick)));
+  // The name of a pick that was dropped from the address for naming nothing, kept to say so until dismissed.
+  const [dropped, setDropped] = useState("");
+  useEffect(() => {
+    if (picking && !picked) {
+      setDropped(query.pick);
+      change({ pick: "" });
+    }
+  }, [picking, picked, query.pick]);
+  const choose = (id: string) => { setDropped(""); change({ pick: id === query.pick ? "" : id }); };
 
   return (
     <section class="flow-view">
@@ -490,10 +505,10 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
               )}
             </>
           )}
-          {picking && !picked && (
+          {dropped !== "" && (
             <p role="status" class="notice">
-              {query.pick} is not one of these figures, so no decisions are shown for it.{" "}
-              <button type="button" onClick={() => { change({ pick: "" }); }}>Clear</button>
+              {dropped} is not one of these figures, so no decisions are shown for it.{" "}
+              <button type="button" onClick={() => { setDropped(""); }}>Dismiss</button>
             </p>
           )}
           {picked && (

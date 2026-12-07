@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Client, type Quota } from "./api/client";
 import { QuotaView } from "./quota-view";
@@ -76,3 +76,57 @@ describe("the quota view", () => {
     expect(quota).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("how and when the quota numbers were read", () => {
+  const snapshot = (over: Partial<Quota> = {}, fetched = Date.UTC(2026, 11, 5, 12, 0, 0)): Quota => ({
+    ...fresh,
+    ...over,
+    providers: { opencode: { ...fresh.providers.opencode, fetched_at_ms: fetched } },
+  } as Quota);
+
+  it("says how often the gateway re-reads a provider, from the API's own interval, and what Refresh does", async () => {
+    for (const [poll, words] of [[60, "every 60 s"], [90, "every 90 s"], [300, "every 5 min"]] as const) {
+      render(<QuotaView client={client(() => Promise.resolve(snapshot({ poll_secs: poll })))} onRefused={() => undefined} />);
+      expect(await screen.findByText(new RegExp(`re-reads each provider ${words}`))).toBeTruthy();
+      expect(screen.getByText(/Refresh re-reads the gateway's snapshot, not the provider/)).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("says the gateway polls on its own schedule when the API gives no interval", async () => {
+    render(<QuotaView client={client(() => Promise.resolve(snapshot()))} onRefused={() => undefined} />);
+    expect(await screen.findByText(/re-reads each provider on its own schedule/)).toBeTruthy();
+  });
+
+  it("shows when the snapshot was taken apart from when the page read it", async () => {
+    render(<QuotaView client={client(() => Promise.resolve(snapshot({ poll_secs: 60 })))} onRefused={() => undefined} />);
+    expect(await screen.findByText(/42 s old · polled at 2026-12-05/)).toBeTruthy();
+    expect(screen.getByText(/Read here at \d\d:\d\d:\d\d/)).toBeTruthy();
+  });
+
+  it("moves the page's read time but not the snapshot's on a refresh inside the poll interval", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(Date.UTC(2026, 11, 5, 12, 0, 5)));
+      render(<QuotaView client={client(() => Promise.resolve(snapshot({ poll_secs: 60 })))} onRefused={() => undefined} />);
+      const read = async () => (await screen.findByText(/Read here at/)).textContent;
+      const polled = () => screen.getByText(/polled at/).textContent;
+      const before = await read();
+      const snapshotBefore = polled();
+      vi.setSystemTime(new Date(Date.UTC(2026, 11, 5, 12, 0, 35)));
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(async () => { expect(await read()).not.toBe(before); });
+      expect(polled()).toBe(snapshotBefore);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows no snapshot time for a provider whose data is unknown", async () => {
+    const unknown: Quota = { object: "quota", poll_secs: 60, providers: { p: { source: "s", state: "unknown", reason: "never polled" } } };
+    render(<QuotaView client={client(() => Promise.resolve(unknown))} onRefused={() => undefined} />);
+    await screen.findByText(/Unknown: never polled/);
+    expect(screen.queryByText(/polled at/)).toBeNull();
+  });
+});
+
