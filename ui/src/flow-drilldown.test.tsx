@@ -158,8 +158,10 @@ describe("a selection does not outlive what it was made in", () => {
     await screen.findByText(/ghost is not one of these figures, so no decisions are shown for it/);
     await new Promise((r) => setTimeout(r, 30));
     expect(decisions).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    // The pick has left the address already; the note stays until dismissed.
     expect(window.location.hash).toBe("#view=flow");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/ghost is not one of these figures/)).toBeNull();
   });
 
   it("keeps a pick whose track is not drawn in this perspective (it answered nothing in Traffic)", async () => {
@@ -303,3 +305,86 @@ describe("sorting the table", () => {
     expect(names(container).slice(0, 5)).toEqual(["p2", "c", "p1", "a", "b"]);
   });
 });
+
+describe("why an attempt failed, written under the decision", () => {
+  const retired: Attempt = { target: "alpha", provider: "p1", model: "m1", outcome: "upstream_error", message: "404: the requested model does not exist" };
+  const served: Attempt = { target: "beta", provider: "p1", model: "m2", outcome: "ok" };
+
+  it("shows the failed attempt's outcome and message under its decision, and nothing under a decision that did not fail", async () => {
+    window.history.replaceState(null, "", "#view=flow&pick=alpha");
+    show(client(() => Promise.resolve([decision("fail", "beta", [retired, served]), decision("clean", "alpha")])));
+    const region = await screen.findByRole("region", { name: "Decisions behind alpha" });
+    await within(region).findByText("upstream_error: 404: the requested model does not exist");
+    expect(within(region).getAllByRole("link", { name: "Open" })).toHaveLength(2);
+    // Only the failed one has a note; the decision alpha served without failing has none.
+    expect(region.querySelectorAll(".decision-note")).toHaveLength(1);
+  });
+
+  it("lists only the picked track's failures when a decision failed on two", async () => {
+    window.history.replaceState(null, "", "#view=flow&pick=alpha");
+    const other: Attempt = { target: "beta", provider: "p1", model: "m2", outcome: "timeout", message: "took too long" };
+    show(client(() => Promise.resolve([decision("both", "gamma", [retired, other, { target: "gamma", provider: "p1", model: "m3", outcome: "ok" }])])));
+    const region = await screen.findByRole("region", { name: "Decisions behind alpha" });
+    await within(region).findByText(/404: the requested model does not exist/);
+    expect(within(region).queryByText(/took too long/)).toBeNull();
+  });
+
+  it("writes a hostile message as text", async () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    window.history.replaceState(null, "", "#view=flow&pick=alpha");
+    const { container } = show(client(() => Promise.resolve([decision("x", "beta", [{ ...retired, message: evil }, served])])));
+    const region = await screen.findByRole("region", { name: "Decisions behind alpha" });
+    await within(region).findByText(`upstream_error: ${evil}`);
+    expect(container.querySelector("img")).toBeNull();
+  });
+});
+
+describe("an endpoint under its provider", () => {
+  const eps = stats(
+    group("kilocode/scaledown/toolcall", { answered: 3, attempts: 33, failures: 30 }),
+    group("kilocode/other", { answered: 6, attempts: 6, failures: 0 }),
+  );
+  const flowStats = (q: StatsQuery = {}) => Promise.resolve(q.groupBy === "route" ? stats(group("fast", { requests: 40 })) : eps);
+  const rows = () => Promise.resolve([
+    decision("a", "t1", [{ target: "t1", provider: "kilocode", model: "scaledown/toolcall", outcome: "upstream_error", message: "401" }]),
+    decision("b", "t2", [{ target: "t2", provider: "kilocode", model: "other", outcome: "ok" }]),
+  ]);
+
+  it("selects one endpoint of a provider, and only its decisions are listed", async () => {
+    window.history.replaceState(null, "", "#view=flow&by=provider");
+    show(client(rows, flowStats));
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "scaledown/toolcall" }));
+    const region = await screen.findByRole("region", { name: "Decisions behind kilocode/scaledown/toolcall" });
+    await within(region).findByText(/1 of the newest 2 decisions/);
+    expect(within(region).getAllByRole("link", { name: "Open" }).map((a) => a.getAttribute("href"))).toEqual(["#view=decisions&request=a"]);
+    expect(window.location.hash).toContain(`pick=${encodeURIComponent("kilocode/scaledown/toolcall")}`);
+  });
+
+  it("still selects every endpoint when the provider itself is selected", async () => {
+    window.history.replaceState(null, "", "#view=flow&by=provider");
+    show(client(rows, flowStats));
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "kilocode" }));
+    const region = await screen.findByRole("region", { name: "Decisions behind kilocode" });
+    await within(region).findByText(/2 of the newest 2 decisions/);
+  });
+
+  it("drops an endpoint that is not under any provider shown, and reads nothing", async () => {
+    window.history.replaceState(null, "", `#view=flow&by=provider&pick=${encodeURIComponent("kilocode/nowhere")}`);
+    const decisions = vi.fn(noDecisions);
+    show(client(decisions, flowStats));
+    await screen.findByText(/kilocode\/nowhere is not one of these figures/);
+    expect(decisions).not.toHaveBeenCalled();
+    expect(window.location.hash).not.toContain("pick");
+  });
+
+  it("gives no endpoint button outside the Provider grouping", async () => {
+    window.history.replaceState(null, "", "#view=flow&by=endpoint");
+    show(client(rows, flowStats));
+    await screen.findByRole("table");
+    // Each endpoint is itself a track there, with its own button, and there are no member rows to add another.
+    expect(screen.getAllByRole("button", { name: /^kilocode\// })).toHaveLength(2);
+  });
+});
+

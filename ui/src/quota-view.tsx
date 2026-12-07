@@ -20,6 +20,12 @@ function age(seconds: number | undefined): string {
   return `${(seconds / 3600).toFixed(1)} h old`;
 }
 
+/** How often the gateway re-reads a provider, as the API states it: seconds, or whole minutes from two up; nothing when unstated. */
+function every(pollSecs: number | undefined): string {
+  if (pollSecs === undefined || pollSecs <= 0) return "";
+  return pollSecs >= 120 && pollSecs % 60 === 0 ? `${(pollSecs / 60).toString()} min` : `${pollSecs.toString()} s`;
+}
+
 function Provider(props: { name: string; provider: QuotaProvider; zone: Zone }) {
   const { provider } = props;
   return (
@@ -41,7 +47,10 @@ function Provider(props: { name: string; provider: QuotaProvider; zone: Zone }) 
               </li>
             ))}
           </ul>
-          <p class="muted">{age(provider.age_secs)}</p>
+          <p class="muted">
+            {age(provider.age_secs)}
+            {provider.fetched_at_ms !== undefined && ` · polled at ${timeText(provider.fetched_at_ms, timeZoneId(props.zone))}`}
+          </p>
           {provider.last_error !== null && provider.last_error !== undefined && (
             <p role="status" class="notice">The latest poll failed: {provider.last_error}</p>
           )}
@@ -80,6 +89,12 @@ export function QuotaView(props: { client: Client; onRefused: () => void }) {
         </label>
         <button type="button" onClick={read.refreshNow}>Refresh</button>
       </div>
+      {data !== null && (
+        <p class="muted">
+          {every(data.value.poll_secs) === "" ? "The gateway re-reads each provider on its own schedule. " : `The gateway re-reads each provider every ${every(data.value.poll_secs)}. `}
+          Refresh re-reads the gateway's snapshot, not the provider, so the numbers change only after the gateway's next poll. Read here at {clock(data.at)}.
+        </p>
+      )}
       {data === null && failure === null && <p class="status">Loading…</p>}
       {failure !== null && (
         <p role="alert" class="error">
