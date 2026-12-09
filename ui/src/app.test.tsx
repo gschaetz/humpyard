@@ -16,7 +16,7 @@ function fake(overrides: Partial<Client> = {}): Client {
     quota: () => Promise.reject(new Error("not used")),
     decisions: () => Promise.reject(new Error("not used")),
     health: () => Promise.reject(new Error("not used")),
-    exchangeToken: () => Promise.reject(new Error("not used")),
+    exchangeToken: () => Promise.reject(new Error("not used")), overrides: () => Promise.reject(new Error("not used")),
     ...overrides,
   };
 }
@@ -175,6 +175,17 @@ describe("the views", () => {
     fireEvent.click(screen.getByRole("button", { name: "Decisions" }));
     await waitFor(() => { expect(decisions).toHaveBeenCalled(); });
     expect(window.location.hash).toContain("view=decisions");
+  });
+
+  it("opens the Overrides view from its tab, reading the overrides only then", async () => {
+    const overrides = vi.fn<Client["overrides"]>().mockResolvedValue([]);
+    render(<App client={fake({ overrides })} />);
+    expect(await screen.findByText("gary")).toBeTruthy();
+    expect(overrides).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Overrides" }));
+    await waitFor(() => { expect(overrides).toHaveBeenCalledWith(false, expect.anything()); });
+    expect(window.location.hash).toBe("#view=overrides");
+    expect(await screen.findByText(/No override is in force/)).toBeTruthy();
   });
 
   it("opens the view a link names, and Models for an unknown one", async () => {

@@ -7,7 +7,7 @@ nothing else to install.
 
 The first screen is the **query view**: a query bar, a chart of one metric over time (or as a ranking), and a table
 of the groups it covers, drawn from `GET /admin/v1/stats`, `GET /admin/v1/stats/series` and `GET /admin/v1/health`. It
-only reads. Three more views sit beside it, **Decisions**, **Quota** and **Flow** (below), chosen by tabs and by a `view` parameter in the
+only reads. Four more views sit beside it, **Decisions**, **Quota**, **Flow** and **Overrides** (below), chosen by tabs and by a `view` parameter in the
 address, so a view can be bookmarked ([ADR 0041](adr/0041-gui-views-are-chosen-by-the-url-fragment-and-each-reads-only-its-own-parameters.md)).
 More views follow as separate changes ([ADR 0032](adr/0032-the-admin-gui-runs-as-its-own-process-from-the-same-binary.md),
 [ADR 0035](adr/0035-the-admin-apis-time-series-are-read-from-the-decision-log-at-query-time.md)).
@@ -214,6 +214,27 @@ when a refresh moves them, unless your system asks for reduced motion. It refres
 
 Every view needs only a `read` credential, uses the same refresh rules as the query view, and fits a phone width.
 
+## The Overrides view
+
+`#view=overrides` lists the [runtime overrides](routing.md#runtime-overrides) in force, from `GET /admin/v1/overrides` with the `read`
+scope the page already holds. It only reads: making and ending overrides is a separate change (it needs the `overrides` scope, which the
+page's credential does not have). Each row says in words what the override does (`disable_target` takes the target out of every route,
+`drain_provider` stops every endpoint of the provider being tried, `pin_route` cuts the route to the target, with the kind as the API writes it
+beneath), its subject and, for a pin, its route, the reason, who made it (`admin:<id>` or a client key id), when, and when it ends as a time and
+as the time left. The time left is worked out from the expiry and the time of the read, so it is never an old figure from the API. An override
+that names something a reload removed is marked as doing nothing.
+
+A line above the list says what an override can cause: it only removes, it expires, and it **fails closed**, so overrides that leave a route with
+no target make that route answer 503 until they end. When the list is empty the view says nothing is in force and every target is eligible apart
+from endpoint health, and also that a gateway without a `[ledger]` cannot hold overrides and lists none: the endpoint answers an empty list either
+way, so the page cannot tell them apart and does not claim to. Overrides live on one gateway instance, so with several replicas the view shows the
+one it reached.
+
+**Include the last 30 days of ended overrides** adds `history=true` to the read and lists the ended ones (status `expired` or `revoked`, with
+when it ended) under their own heading, apart from those in force. The switch and the time zone are in the address (`history=1`, `zone=utc`),
+read against fixed values, and a value that does not match is dropped. It refreshes once a minute while the page is visible, under the same
+rules as the other views, and fits a phone width.
+
 ## Run it
 
 The gateway needs an admin credential with the `read` scope (see [the admin API](api.md)). Then point the
@@ -382,6 +403,19 @@ The threat model of `add-ui-decisions-and-quota-views` was checked against what 
 | Many tabs refresh a heavy read | the same rules as the query view, a cap of 500 rows, an opened decision does not refresh | `use-refreshed.ts` over `refresh.ts`; `decisions-view.test.tsx` |
 | A gateway with no ledger looks like "nothing happened" | a 404 is shown as "no decision log" | `decisions-view.test.tsx` |
 | The filter list falls behind the gateway's outcomes | a test fails when an outcome in `src/error.rs` is missing from the list | `tests/ui_outcomes.rs` |
+
+### The Overrides view
+
+The threat model of `add-ui-overrides-view` was checked against what was built; each row is held by a test:
+
+| Threat | Mitigation | Test |
+|---|---|---|
+| An override's reason, subject or `created_by` contains markup | every string is a text node | `overrides-view.test.tsx` (`shows every string from the gateway as text`) |
+| A crafted link sets the history switch or zone to inject a parameter | read against fixed values and dropped otherwise; the `history` parameter sent to the gateway is chosen by the page | `overrides-query.test.ts`, `overrides-view.test.tsx` (`drops a hostile history value`), `client.test.ts` |
+| The view reads or writes more than it should | one read of the list, and no write method for overrides exists in the client; every other client method fails the test | `overrides-view.test.tsx` (`reads only the overrides`) |
+| A page left open loads the gateway | the shared refresh rules: a hidden page reads nothing, no overlap, back off, stop on refusal | `overrides-view.test.tsx` (`makes no request while the page is hidden`, `returns to sign-in`), `refresh.test.ts` |
+| A time left is shown for an override that has ended | computed from `expires_ms` and the time of the read, never from `expires_in_secs` | `overrides-view.test.tsx` (`writes the time left from the expiry`, `the time left`) |
+| The page implies an override is harmless, or claims a state it cannot see | the fails-closed line is shown with any list and with the empty state; the empty state says an empty list cannot tell a ledger-less gateway from nothing in force | `overrides-view.test.tsx` |
 
 ### The Flow view
 

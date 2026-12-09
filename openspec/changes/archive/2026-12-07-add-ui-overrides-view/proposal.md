@@ -12,7 +12,7 @@ This change adds the read half only: an Overrides view. Creating and ending over
 - It lists each override in force: what it does in words (take a target out, drain a provider, cut a route to a target), its subject and, for a pin, its route; the reason; who made it (`admin:<id>` or a client key id); when it was made; when it expires, as a time and as time left; and whether it is **stale** (it names something a reload removed, so it does nothing).
 - A **history** switch adds the overrides that ended in the last 30 days (`?history=true`), each with how it ended (its status) and when.
 - It says in one line what an override does and does not do (only removes, expires, and **fails closed**: disabling a route's only target makes the route answer 503), so an operator reading the list knows what a row can cause.
-- An empty list says no override is in force and what that means (every target is eligible, apart from health). A gateway that keeps no override store (no `[ledger]`) says so.
+- An empty list says no override is in force and what that means (every target is eligible, apart from health), and that a gateway without a `[ledger]` cannot hold overrides and so always lists none: the list endpoint answers an empty list in both cases, so the page cannot tell them apart and says so.
 - The view refreshes under the same rules as the others (visible page only, no overlap, back off, stop on refusal) and takes its times in the zone chosen on the other views.
 
 **No gateway, API or configuration change.** UI only.

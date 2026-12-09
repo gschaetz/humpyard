@@ -664,3 +664,10 @@ Why: `add-ui-quota-and-drilldown-polish` changes how the Quota view and the Flow
 (`poll_secs`, `fetched_at_ms` and each attempt's `message` are fields of `GET /admin/v1/quota` and `GET /admin/v1/decisions`). No new request
 is made and nothing under `src/` changed: `scripts/select-checks.py` names no check for this change and the isolation tests were not re-run.
 Nothing was measured, because there is nothing new to measure: the reads are Runs 16 and the Quota read of the Quota view's own change.
+
+## Run 19: the Overrides view (2026-12-07)
+
+Why: the admin page's Overrides view (`add-ui-overrides-view`) reads `GET /admin/v1/overrides` once a minute while visible, and `?history=true` when
+its switch is on. That endpoint already exists, needs the `read` scope the page holds, reads the small override store (one row per operator
+decision) and is not behind the heavy-read gate, so there is no new load class and no code under `src/`: `scripts/select-checks.py` names no check
+for this change and the isolation tests were not re-run. Nothing was measured, because there is nothing new to measure.

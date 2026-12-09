@@ -165,6 +165,21 @@ details > summary { cursor: pointer; padding: 0.4rem 0; }
   .decisions-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
 }
 
+.overrides-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.overrides-table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+/* break-word, not anywhere: a short cell (an id, a key name) keeps its whole word and only a long unbroken one is cut. */
+.overrides-table td, .overrides-table th { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; white-space: normal; }
+.overrides-table td:first-child, .overrides-table th:first-child { white-space: nowrap; }
+.overrides-table .notice { display: block; margin-top: 0.25rem; }
+.overrides-table .kind { color: var(--muted); font-size: 0.8rem; display: block; }
+@media (max-width: 40rem) {
+  .overrides-table thead { display: none; }
+  .overrides-table, .overrides-table tbody, .overrides-table tr, .overrides-table td { display: block; }
+  .overrides-table tr { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
+  .overrides-table td { border-bottom: 0; padding: 0.1rem 0; }
+  .overrides-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+}
+
 /* The Flow view: tracks drawn like the mark. Widths glide between refreshes; reduced motion turns that off. */
 .flow-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
 .flow-bar select, .flow-bar input[type="search"] { max-width: 14rem; }

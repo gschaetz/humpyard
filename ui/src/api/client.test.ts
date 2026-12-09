@@ -129,4 +129,29 @@ describe("the admin API client", () => {
     const client = createClient(() => null, vi.fn<typeof fetch>().mockResolvedValue(respond(401, error)));
     await expect(client.exchangeToken("x")).rejects.toMatchObject({ status: 401, code: "ui_token_invalid" });
   });
+
+  describe("the overrides call", () => {
+    const rows = [{ id: 1, kind: "drain_provider", subject: "kilocode", reason: "dead key", created_by: "admin:gary", created_ms: 1, expires_ms: 2 }];
+
+    it("reads the list from /admin/v1/overrides, adding history only when asked for", async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(respond(200, { overrides: rows })));
+      const client = createClient(() => "k", fetchImpl);
+      expect(await client.overrides()).toEqual(rows);
+      await client.overrides(false);
+      await client.overrides(true);
+      expect(fetchImpl.mock.calls[0]?.[0]).toBe("/admin/v1/overrides");
+      expect(fetchImpl.mock.calls[1]?.[0]).toBe("/admin/v1/overrides");
+      expect(fetchImpl.mock.calls[2]?.[0]).toBe("/admin/v1/overrides?history=true");
+      expect(fetchImpl.mock.calls[0]?.[1]?.method ?? "GET").toBe("GET");
+    });
+
+    it("is an empty list when the answer has none, and an ApiError for a refusal", async () => {
+      const empty = createClient(() => "k", vi.fn<typeof fetch>().mockResolvedValue(respond(200, {})));
+      expect(await empty.overrides()).toEqual([]);
+      const refused = createClient(() => "k", vi.fn<typeof fetch>().mockResolvedValue(respond(403, { error: { message: "no scope" } })));
+      await expect(refused.overrides()).rejects.toMatchObject({ status: 403 });
+      const unauthorised = createClient(() => "k", vi.fn<typeof fetch>().mockResolvedValue(respond(401, { error: { message: "no" } })));
+      await expect(unauthorised.overrides()).rejects.toMatchObject({ status: 401 });
+    });
+  });
 });

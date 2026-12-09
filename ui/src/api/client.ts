@@ -15,6 +15,7 @@ export type Quota = components["schemas"]["Quota"];
 export type QuotaProvider = components["schemas"]["QuotaProvider"];
 export type QuotaWindow = components["schemas"]["QuotaWindow"];
 export type Decision = components["schemas"]["Decision"];
+export type Override = components["schemas"]["Override"];
 
 /**
  * The parts of the effective configuration the page reads: each target's endpoints and their prices. The rest of the
@@ -105,6 +106,11 @@ export interface Client {
   config(options?: Options): Promise<Config>;
   /** Each provider's usage windows, or why they are unknown. */
   quota(options?: Options): Promise<Quota>;
+  /**
+   * The runtime overrides in force; with `history`, every override of the last 30 days, in force or ended, each with its
+   * status. A gateway without a ledger answers an empty list, the same as one with nothing in force.
+   */
+  overrides(history?: boolean, options?: Options): Promise<Override[]>;
   /** The newest decisions of every key, filtered by the gateway. A 404 means the gateway keeps no decision log. */
   decisions(request?: DecisionsRequest, options?: Options): Promise<Decision[]>;
   /**
@@ -199,6 +205,10 @@ export function createClient(
     health: (options) => getJson<Health>("/admin/v1/health", undefined, options),
     config: (options) => getJson<Config>("/admin/v1/config", undefined, options),
     quota: (options) => getJson<Quota>("/admin/v1/quota", undefined, options),
+    overrides: async (history = false, options) => {
+      const list = await getJson<{ overrides?: Override[] }>("/admin/v1/overrides", { history: history ? "true" : undefined }, options);
+      return list.overrides ?? [];
+    },
     decisions: async (request = {}, options) => {
       const list = await getJson<{ data: Decision[] }>(
         "/admin/v1/decisions",
