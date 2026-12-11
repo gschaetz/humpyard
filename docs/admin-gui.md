@@ -250,7 +250,7 @@ change that needs the `config` scope. The API omits every secret and the page sh
 - **Targets:** class, strengths, quality and endpoints, and **where each came from**: the file, discovery (generated), or **removed by an
   override** (an override is taking it out right now; the word links to the Overrides view). It counts the targets per source, and filters by
   name (a substring) and by source; both are in the address (`q`, `source`) and applied in the page, never sent to the gateway.
-- **Routes:** each route's type and source. Opening one shows its **resolved pool** and the targets **left out, each with the reason** the
+- **Routes:** each route's type and source. Opening one shows its **resolved pool**, one target to a line in columns with the provider and model each goes to, and the targets **left out, each with the reason** the
   gateway gives, which is where to look when a target you expect is not getting traffic from a route. A route with no resolved pool lists the
   targets it names itself.
 - **Keys, profiles, actors and admin credentials:** each key's routes, budget behaviour and limits, rate and concurrency, profile, actor, owner
