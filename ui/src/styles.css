@@ -190,6 +190,10 @@ details > summary { cursor: pointer; padding: 0.4rem 0; }
 .config-route { margin: 0.25rem 0; }
 .config-route > summary { cursor: pointer; }
 .config-route ul { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
+/* The pool as a list in columns: one target to a line, the provider and model beneath it. */
+.config-route ul.config-pool { list-style: none; padding: 0; columns: 19rem; column-gap: 1.5rem; }
+.config-pool li { break-inside: avoid; padding: 0.2rem 0; overflow-wrap: anywhere; }
+.config-pool .kind { display: block; color: var(--muted); font-size: 0.8rem; }
 @media (max-width: 40rem) { .config-loaded { grid-template-columns: 1fr; } .config-loaded dd { margin-bottom: 0.35rem; } }
 
 /* The Flow view: tracks drawn like the mark. Widths glide between refreshes; reduced motion turns that off. */

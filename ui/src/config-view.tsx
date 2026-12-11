@@ -172,7 +172,27 @@ function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (pat
   );
 }
 
-function RouteRow(props: { route: Route }) {
+/**
+ * Targets one to a line, in columns that fit the width, each with the provider and model it goes to when the target is known: a
+ * pool of two dozen long names reads as a list and not as one run of text.
+ */
+function TargetList(props: { names: readonly string[]; byName: ReadonlyMap<string, Target> }) {
+  return (
+    <ul class="config-pool">
+      {props.names.map((name) => {
+        const endpoints = props.byName.get(name)?.endpoints ?? [];
+        return (
+          <li key={name}>
+            {name}
+            {endpoints.length > 0 && <span class="kind">{endpoints.map((e) => `${e.provider}/${e.model}`).join(", ")}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function RouteRow(props: { route: Route; byName: ReadonlyMap<string, Target> }) {
   const { route } = props;
   return (
     <details class="config-route">
@@ -180,15 +200,19 @@ function RouteRow(props: { route: Route }) {
         <strong>{route.name}</strong> <span class="muted">{show(route.type)} · from <Origin source={route.source} />{route.members !== null && ` · ${route.members.length.toString()} in the pool, ${route.leftOut.length.toString()} left out`}</span>
       </summary>
       {route.members === null ? (
-        <p class="muted">No resolved pool is given for this route.{route.targets.length > 0 && ` It lists these targets itself: ${list(route.targets)}.`}</p>
+        <>
+          <p class="muted">No resolved pool is given for this route.{route.targets.length > 0 && " It lists these targets itself:"}</p>
+          {route.targets.length > 0 && <TargetList names={route.targets} byName={props.byName} />}
+        </>
       ) : (
         <>
-          <p><strong>In the pool:</strong> {list(route.members)}</p>
+          <p><strong>In the pool ({route.members.length.toString()}):</strong></p>
+          <TargetList names={route.members} byName={props.byName} />
           {route.leftOut.length === 0 ? (
             <p class="muted">Nothing is left out of the pool.</p>
           ) : (
             <>
-              <p><strong>Left out:</strong></p>
+              <p><strong>Left out ({route.leftOut.length.toString()}):</strong></p>
               <ul>{route.leftOut.map((l) => <li key={l.target}>{l.target}: {show(l.reason)}</li>)}</ul>
             </>
           )}
@@ -199,10 +223,11 @@ function RouteRow(props: { route: Route }) {
 }
 
 function Routes(props: { model: ConfigModel }) {
+  const byName = new Map(props.model.targets.map((t) => [t.name, t] as const));
   return (
     <details open class="config-section">
       <summary><h3>Routes ({props.model.routes.length.toString()})</h3></summary>
-      {props.model.routes.map((r) => <RouteRow key={r.name} route={r} />)}
+      {props.model.routes.map((r) => <RouteRow key={r.name} route={r} byName={byName} />)}
     </details>
   );
 }

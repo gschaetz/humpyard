@@ -100,14 +100,14 @@ describe("targets and where they came from", () => {
   it("filters by source and by text, together, keeps both in the address and sends nothing", async () => {
     const configuration = vi.fn<Client["configuration"]>().mockResolvedValue(body());
     show(client(configuration));
-    await screen.findByText("kilocode-kilo-auto-free");
+    await screen.findByText("kilocode-kilo-auto-free", { selector: "td[data-label='Target']" });
     fireEvent.change(screen.getByLabelText("Came from"), { target: { value: "generated" } });
-    expect(screen.queryByText("kilocode-kilo-auto-free")).toBeNull();
-    expect(screen.getByText("auto-kilocode-scaledown")).toBeTruthy();
-    expect(screen.getByText("auto-groq-llama")).toBeTruthy();
+    expect(screen.queryByText("kilocode-kilo-auto-free", { selector: "td[data-label='Target']" })).toBeNull();
+    expect(screen.getByText("auto-kilocode-scaledown", { selector: "td[data-label='Target']" })).toBeTruthy();
+    expect(screen.getByText("auto-groq-llama", { selector: "td[data-label='Target']" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Name contains"), { target: { value: "KILOCODE" } });
-    expect(screen.queryByText("auto-groq-llama")).toBeNull();
-    expect(screen.getByText("auto-kilocode-scaledown")).toBeTruthy();
+    expect(screen.queryByText("auto-groq-llama", { selector: "td[data-label='Target']" })).toBeNull();
+    expect(screen.getByText("auto-kilocode-scaledown", { selector: "td[data-label='Target']" })).toBeTruthy();
     expect(screen.getByText("1 of 4 shown")).toBeTruthy();
     expect(window.location.hash).toBe("#view=config&q=KILOCODE&source=generated");
     // The filters are applied in the page: the one read is still the one read, with no filter in it.
@@ -120,22 +120,22 @@ describe("targets and where they came from", () => {
     show(client(answer()));
     await screen.findByText("No target matches.");
     fireEvent.change(screen.getByLabelText("Name contains"), { target: { value: "" } });
-    expect(screen.getByText("oc-glm")).toBeTruthy();
+    expect(screen.getByText("oc-glm", { selector: "td[data-label='Target']" })).toBeTruthy();
   });
 
   it("words the provenance, and links an overridden target to the Overrides view", async () => {
     show(client(answer()));
-    const row = (await screen.findByText("oc-glm")).closest("tr") as HTMLElement;
+    const row = (await screen.findByText("oc-glm", { selector: "td[data-label='Target']" })).closest("tr") as HTMLElement;
     expect(within(row).getByText(/removed by an/)).toBeTruthy();
     expect(within(row).getByRole("link", { name: "override" }).getAttribute("href")).toBe("#view=overrides");
-    expect(within(screen.getByText("kilocode-kilo-auto-free").closest("tr") as HTMLElement).getByText("the file")).toBeTruthy();
-    expect(within(screen.getByText("auto-groq-llama").closest("tr") as HTMLElement).getByText("discovery")).toBeTruthy();
+    expect(within(screen.getByText("kilocode-kilo-auto-free", { selector: "td[data-label='Target']" }).closest("tr") as HTMLElement).getByText("the file")).toBeTruthy();
+    expect(within(screen.getByText("auto-groq-llama", { selector: "td[data-label='Target']" }).closest("tr") as HTMLElement).getByText("discovery")).toBeTruthy();
   });
 
   it("drops a hostile or over-long filter from the address and shows every target", async () => {
     window.history.replaceState(null, "", `#view=config&q=${encodeURIComponent("<img src=x onerror=alert(1)>")}&source=everything`);
     const { container } = show(client(answer()));
-    await screen.findByText("oc-glm");
+    await screen.findByText("oc-glm", { selector: "td[data-label='Target']" });
     expect(screen.getByText("4 of 4 shown")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
   });
@@ -147,14 +147,34 @@ describe("routes and what they leave out", () => {
     const summary = await screen.findByText("fast-thinker-public", { selector: "summary strong" });
     const route = summary.closest("details") as HTMLElement;
     expect(within(route).getByText(/2 in the pool, 1 left out/)).toBeTruthy();
-    expect(within(route).getByText(/kilocode-kilo-auto-free, auto-groq-llama/)).toBeTruthy();
+    expect(within(route).getByText("In the pool (2):")).toBeTruthy();
+    expect(within(route).getByText("Left out (1):")).toBeTruthy();
     expect(within(route).getByText("oc-glm: below the route's minimum context window")).toBeTruthy();
+    // One target to a line, each with the provider and model it goes to.
+    const pool = within(route).getAllByRole("list")[0] as HTMLElement;
+    const items = within(pool).getAllByRole("listitem");
+    expect(items.map((li) => li.firstChild?.textContent)).toEqual(["kilocode-kilo-auto-free", "auto-groq-llama"]);
+    expect(within(items[0] as HTMLElement).getByText("kilocode/kilo-auto/free")).toBeTruthy();
+    expect(within(items[1] as HTMLElement).getByText("groq/llama")).toBeTruthy();
+  });
+
+  it("lists a pool member the targets table does not know by name alone, and a very long pool one to a line", async () => {
+    const names = Array.from({ length: 26 }, (_, i) => `auto-kilocode-some-quite-long-target-name-${i.toString().padStart(2, "0")}`);
+    show(client(answer(body({ routes: { big: { type: "fastest", source: "file", resolved: { members: [...names, "mystery"], left_out: [] } } } }))));
+    const route = (await screen.findByText("big", { selector: "summary strong" })).closest("details") as HTMLElement;
+    const items = within(route).getAllByRole("listitem");
+    expect(items).toHaveLength(27);
+    expect(items.at(-1)?.textContent).toBe("mystery");
+    expect(within(route).getByText("Nothing is left out of the pool.")).toBeTruthy();
   });
 
   it("says when a route has no resolved pool, and lists the targets it names itself", async () => {
     show(client(answer()));
     const route = (await screen.findByText("coding-private", { selector: "summary strong" })).closest("details") as HTMLElement;
-    expect(within(route).getByText(/No resolved pool is given for this route\. It lists these targets itself: oc-glm\./)).toBeTruthy();
+    expect(within(route).getByText(/No resolved pool is given for this route\. It lists these targets itself:/)).toBeTruthy();
+    const items = within(route).getAllByRole("listitem");
+    expect(items.map((li) => li.firstChild?.textContent)).toEqual(["oc-glm"]);
+    expect(within(items[0] as HTMLElement).getByText("opencode/glm")).toBeTruthy();
   });
 });
 
@@ -204,7 +224,7 @@ describe("what the page will not do", () => {
 
   it("reads only the configuration", async () => {
     show(client(answer()));
-    await screen.findByText("kilocode-kilo-auto-free");
+    await screen.findByText("kilocode-kilo-auto-free", { selector: "td[data-label='Target']" });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
@@ -227,9 +247,9 @@ describe("refresh and failure", () => {
   it("shows a failed read in words and keeps the last view, marked out of date", async () => {
     const configuration = vi.fn<Client["configuration"]>().mockResolvedValueOnce(body()).mockRejectedValue(new ApiError(500, null, "boom"));
     show(client(configuration));
-    await screen.findByText("kilocode-kilo-auto-free");
+    await screen.findByText("kilocode-kilo-auto-free", { selector: "td[data-label='Target']" });
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect((await screen.findByRole("alert")).textContent).toContain("boom");
-    expect(screen.getByText("kilocode-kilo-auto-free")).toBeTruthy();
+    expect(screen.getByText("kilocode-kilo-auto-free", { selector: "td[data-label='Target']" })).toBeTruthy();
   });
 });
