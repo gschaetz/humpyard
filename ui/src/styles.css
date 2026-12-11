@@ -211,6 +211,7 @@ svg.flow { width: 100%; height: auto; display: block; margin: 0.5rem 0; }
 .flow-switch-ring { fill: none; stroke: var(--switch); stroke-width: 3; opacity: 0.5; }
 .flow-name { font-size: 14px; fill: var(--fg); }
 .flow-detail { font-size: 12px; fill: var(--muted); }
+.flow-sort-phone { display: none; }
 .flow-table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; font-size: 0.9rem; }
 .flow-table th, .flow-table td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); }
 .flow-table caption { text-align: left; padding-bottom: 0.25rem; }
@@ -221,6 +222,7 @@ svg.flow { width: 100%; height: auto; display: block; margin: 0.5rem 0; }
 /* On a phone the drawing's text would be tiny; the table below carries it. */
 @media (max-width: 40rem) {
   .flow-label { display: none; }
+  .flow-sort-phone { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin-top: 0.5rem; }
   .flow-table thead { display: none; }
   .flow-table, .flow-table caption, .flow-table tbody, .flow-table tr, .flow-table td, .flow-table th { display: block; }
   .flow-table tr { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
