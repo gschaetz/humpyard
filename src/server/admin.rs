@@ -157,6 +157,13 @@ pub(super) const ROUTES: &[Route] = &[
     },
     Route {
         method: "POST",
+        path: "/admin/v1/overrides/preview",
+        scope: Some(AdminScope::Read),
+        codes: &["invalid_override", "overrides_need_ledger"],
+        register: |m| m.post(preview_override),
+    },
+    Route {
+        method: "POST",
         path: "/admin/v1/config/patch",
         scope: Some(AdminScope::Config),
         codes: &[
@@ -748,6 +755,18 @@ async fn create_override(
     super::overrides::create_core(&state, &state.snapshot(), body, &principal.audit_name()).await
 }
 
+/// What an override would do, without making it: needs only `read`, stores and records nothing.
+async fn preview_override(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<super::overrides::PreviewBody>,
+) -> Response {
+    if let Err(denied) = authorize(&state, &headers, Some(AdminScope::Read)) {
+        return denied.into_response();
+    }
+    super::overrides::preview_core(&state, &state.snapshot(), body).await
+}
+
 /// Removes an override in force, recorded as removed by `admin:<id>`.
 async fn remove_override(
     State(state): State<Arc<AppState>>,
@@ -924,6 +943,9 @@ scopes = ["credentials"]
         let body = match (route.method, route.path) {
             ("POST", "/admin/v1/overrides") => {
                 json!({"kind": "disable_target", "subject": "t", "reason": "x"})
+            }
+            ("POST", "/admin/v1/overrides/preview") => {
+                json!({"kind": "disable_target", "subject": "t"})
             }
             ("POST", _) => json!({"reason": "x"}),
             _ => json!(null),

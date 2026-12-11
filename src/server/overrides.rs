@@ -18,7 +18,9 @@ use switchyard_protocol::WireFormat;
 
 use super::{AppState, Snapshot, authenticate, class_allows};
 use crate::auth::KeyRecord;
-use crate::overrides::{Create, Kind, Override, OverrideError, OverrideStore, Past, Status};
+use crate::overrides::{
+    Create, Kind, Override, OverrideError, OverrideStore, Past, Status, check_shape,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +29,20 @@ pub(super) struct CreateBody {
     subject: String,
     route: Option<String>,
     reason: String,
+    expires_in_secs: Option<u64>,
+}
+
+/// The body of an override preview: what creating takes, except that the reason is optional (a preview is read before the
+/// reason is written) and is not used.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PreviewBody {
+    kind: String,
+    subject: String,
+    route: Option<String>,
+    #[allow(dead_code)]
+    // accepted so a client can send the body it would create with; it changes nothing here
+    reason: Option<String>,
     expires_in_secs: Option<u64>,
 }
 
@@ -223,6 +239,98 @@ pub(super) async fn create_core(
         }
         Err(error) => invalid(error.to_string()),
     }
+}
+
+/// What a preview says about what it does not know: eligibility is also decided for each request.
+const PREVIEW_NOTE: &str = "Counts each route's targets, as the planner takes overrides out of a route's plan. It does not \
+    account for the capabilities, key limits and policy of an individual request, so a request may find none on a route \
+    that still has targets.";
+
+/// What an override would do to each route, without making it: for every route it changes, how many targets the route
+/// has before and after (the overrides already in force counted both times), which it removes, and which routes it would
+/// leave with no target. It refuses what creating refuses (the kind, a subject the configuration has, a pin's route and
+/// target, the duration, a missing ledger) and stores and records nothing. The removal is the planner's own
+/// (`removed_by_override`), so the preview cannot disagree with what a request then does.
+pub(super) async fn preview_core(state: &AppState, snap: &Snapshot, body: PreviewBody) -> Response {
+    if store_of(state).is_none() {
+        return refuse(
+            StatusCode::CONFLICT,
+            "invalid_request_error",
+            "overrides_need_ledger",
+            "overrides need a `[ledger]`: without one nothing would survive a restart",
+        );
+    }
+    let Some(kind) = Kind::parse(&body.kind) else {
+        return invalid(format!(
+            "unknown kind `{}`; use `disable_target`, `drain_provider` or `pin_route`",
+            body.kind
+        ));
+    };
+    if let Err(message) = check_subject(snap, kind, &body.subject, body.route.as_deref()) {
+        return invalid(message);
+    }
+    if let Err(error) = check_shape(
+        kind,
+        body.route.as_deref(),
+        body.expires_in_secs,
+        snap.config.overrides,
+    ) {
+        return invalid(error.to_string());
+    }
+    let now_ms = state.clock.now_ms();
+    let in_force = state.active_overrides().await;
+    let mut with_it = in_force.clone();
+    with_it.push(Override {
+        id: 0,
+        kind,
+        subject: body.subject,
+        route: body.route,
+        reason: String::new(),
+        created_ms: now_ms,
+        expires_ms: now_ms.saturating_add(1),
+        created_by: String::new(),
+    });
+    let mut changed: Vec<Value> = Vec::new();
+    let mut leaves_empty: Vec<String> = Vec::new();
+    for (route, spec) in &snap.config.routes {
+        // The route's targets its classes allow, once each, in the route's order: what the planner starts from.
+        let mut targets: Vec<&str> = Vec::new();
+        for target in spec.target_refs() {
+            if class_allows(snap, route, target) && !targets.contains(&target) {
+                targets.push(target);
+            }
+        }
+        let kept = |overrides: &[Override], target: &str| {
+            super::removed_by_override(snap, overrides, route, target).is_none()
+        };
+        let before = targets.iter().filter(|t| kept(&in_force, t)).count();
+        let removed: Vec<&str> = targets
+            .iter()
+            .copied()
+            .filter(|t| kept(&in_force, t) && !kept(&with_it, t))
+            .collect();
+        if removed.is_empty() {
+            continue;
+        }
+        let after = before - removed.len();
+        let empty = after == 0;
+        if empty {
+            leaves_empty.push(route.clone());
+        }
+        changed.push(json!({
+            "route": route,
+            "before": before,
+            "after": after,
+            "removed": removed,
+            "empty": empty,
+        }));
+    }
+    Json(json!({
+        "routes": changed,
+        "leaves_empty": leaves_empty,
+        "note": PREVIEW_NOTE,
+    }))
+    .into_response()
 }
 
 /// How far back `?history=true` looks, and the most rows it returns.

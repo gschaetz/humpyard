@@ -171,6 +171,14 @@ details > summary { cursor: pointer; padding: 0.4rem 0; }
 .overrides-table td, .overrides-table th { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; white-space: normal; }
 .overrides-table td:first-child, .overrides-table th:first-child { white-space: nowrap; }
 .overrides-table .notice { display: block; margin-top: 0.25rem; }
+.override-form { margin: 0.75rem 0; padding: 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
+.override-form h3 { margin: 0 0 0.5rem; }
+.override-fields { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.override-reason { display: block; margin: 0.5rem 0; }
+.override-reason input { width: min(100%, 36rem); }
+.override-preview ul { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
+.override-ack { display: block; margin: 0.5rem 0; font-weight: 600; }
+.override-end { display: inline-block; max-width: 22rem; }
 .overrides-table .kind { color: var(--muted); font-size: 0.8rem; display: block; }
 @media (max-width: 40rem) {
   .overrides-table thead { display: none; }

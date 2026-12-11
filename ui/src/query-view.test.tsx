@@ -16,7 +16,7 @@ function client(over: Partial<Client> = {}): Client {
     quota: () => Promise.reject(new Error("not used")),
     decisions: () => Promise.reject(new Error("not used")),
     health: () => Promise.resolve(health({ name: "fast", states: ["healthy"], latency: 350 })),
-    exchangeToken: () => Promise.reject(new Error("not used")), overrides: () => Promise.reject(new Error("not used")), configuration: () => Promise.reject(new Error("not used")),
+    exchangeToken: () => Promise.reject(new Error("not used")), overrides: () => Promise.reject(new Error("not used")), configuration: () => Promise.reject(new Error("not used")), previewOverride: () => Promise.reject(new Error("not used")), createOverride: () => Promise.reject(new Error("not used")), endOverride: () => Promise.reject(new Error("not used")),
     ...over,
   };
 }

@@ -16,6 +16,16 @@ export type QuotaProvider = components["schemas"]["QuotaProvider"];
 export type QuotaWindow = components["schemas"]["QuotaWindow"];
 export type Decision = components["schemas"]["Decision"];
 export type Override = components["schemas"]["Override"];
+export type OverridePreview = components["schemas"]["OverridePreview"];
+/** What the page sends to preview or make an override; the reason is required to make one and unused to preview. */
+export interface NewOverride {
+  kind: components["schemas"]["CreateOverride"]["kind"];
+  subject: string;
+  /** For `pin_route` only. */
+  route?: string;
+  reason?: string;
+  expires_in_secs?: number;
+}
 
 /**
  * The parts of the effective configuration the page reads: each target's endpoints and their prices. The rest of the
@@ -116,6 +126,15 @@ export interface Client {
    * status. A gateway without a ledger answers an empty list, the same as one with nothing in force.
    */
   overrides(history?: boolean, options?: Options): Promise<Override[]>;
+  /**
+   * What an override would do to each route, without making it (`read` scope). The gateway answers with the routes it
+   * changes and the ones it would leave with no target; nothing is stored.
+   */
+  previewOverride(body: NewOverride, options?: Options): Promise<OverridePreview>;
+  /** Makes an override (`overrides` scope); the reason is required. */
+  createOverride(body: NewOverride & { reason: string }, options?: Options): Promise<Override>;
+  /** Ends an override in force (`overrides` scope). */
+  endOverride(id: number, options?: Options): Promise<void>;
   /** The newest decisions of every key, filtered by the gateway. A 404 means the gateway keeps no decision log. */
   decisions(request?: DecisionsRequest, options?: Options): Promise<Decision[]>;
   /**
@@ -138,7 +157,13 @@ export function createClient(
   credential: () => string | null,
   fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): Client {
-  async function getJson<T>(path: string, query?: Record<string, string | undefined>, options?: Options): Promise<T> {
+  async function request<T>(
+    method: "GET" | "POST" | "DELETE",
+    path: string,
+    query: Record<string, string | undefined> | undefined,
+    body: unknown,
+    options: Options | undefined,
+  ): Promise<T> {
     if (!path.startsWith(PREFIX)) {
       throw new Error(`refusing to request ${path}: not under ${PREFIX}`);
     }
@@ -148,12 +173,20 @@ export function createClient(
     }
     const search = params.size > 0 ? `?${params.toString()}` : "";
     const headers: Record<string, string> = { Accept: "application/json" };
+    // A write sends JSON and nothing else, which is also what the page's proxy requires of one.
+    if (body !== undefined) headers["Content-Type"] = "application/json";
     const held = credential();
     if (held !== null) headers.Authorization = `Bearer ${held}`;
 
     let response: Response;
     try {
-      response = await fetchImpl(`${path}${search}`, { headers, cache: "no-store", signal: options?.signal });
+      response = await fetchImpl(`${path}${search}`, {
+        ...(method === "GET" ? {} : { method }),
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        cache: "no-store",
+        signal: options?.signal,
+      });
     } catch {
       throw new ApiError(0, null, "The admin API could not be reached.");
     }
@@ -163,6 +196,10 @@ export function createClient(
     } catch {
       throw new ApiError(response.status, null, "The admin API answered with something that is not JSON.");
     }
+  }
+
+  function getJson<T>(path: string, query?: Record<string, string | undefined>, options?: Options): Promise<T> {
+    return request<T>("GET", path, query, undefined, options);
   }
 
   return {
@@ -211,6 +248,12 @@ export function createClient(
     config: (options) => getJson<Config>("/admin/v1/config", undefined, options),
     configuration: (options) => getJson<unknown>("/admin/v1/config", undefined, options),
     quota: (options) => getJson<Quota>("/admin/v1/quota", undefined, options),
+    previewOverride: (body, options) => request<OverridePreview>("POST", "/admin/v1/overrides/preview", undefined, body, options),
+    createOverride: (body, options) => request<Override>("POST", "/admin/v1/overrides", undefined, body, options),
+    endOverride: async (id, options) => {
+      if (!Number.isInteger(id) || id < 0) throw new Error(`refusing to end override ${String(id)}: not an id`);
+      await request<unknown>("DELETE", `/admin/v1/overrides/${id.toString()}`, undefined, undefined, options);
+    },
     overrides: async (history = false, options) => {
       const list = await getJson<{ overrides?: Override[] }>("/admin/v1/overrides", { history: history ? "true" : undefined }, options);
       return list.overrides ?? [];

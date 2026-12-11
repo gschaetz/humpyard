@@ -34,7 +34,7 @@ function body(over: Record<string, unknown> = {}): Record<string, unknown> {
 /** A client whose `configuration` answers, and whose every other read fails the test. */
 function client(configuration: Client["configuration"]): Client {
   const forbidden = () => Promise.reject(new Error("the Config view must read only the configuration"));
-  return { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, configuration };
+  return { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, previewOverride: forbidden, createOverride: forbidden, endOverride: forbidden, configuration };
 }
 const answer = (b: unknown = body()) => () => Promise.resolve(b);
 const show = (c: Client, onRefused = () => undefined) => render(<ConfigView client={c} onRefused={onRefused} />);

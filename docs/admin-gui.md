@@ -218,8 +218,8 @@ Every view needs only a `read` credential, uses the same refresh rules as the qu
 ## The Overrides view
 
 `#view=overrides` lists the [runtime overrides](routing.md#runtime-overrides) in force, from `GET /admin/v1/overrides` with the `read`
-scope the page already holds. It only reads: making and ending overrides is a separate change (it needs the `overrides` scope, which the
-page's credential does not have). Each row says in words what the override does (`disable_target` takes the target out of every route,
+scope the page already holds. With only that scope it reads; with a credential that also has the `overrides` scope it can make and end
+overrides too (below). Each row says in words what the override does (`disable_target` takes the target out of every route,
 `drain_provider` stops every endpoint of the provider being tried, `pin_route` cuts the route to the target, with the kind as the API writes it
 beneath), its subject and, for a pin, its route, the reason, who made it (`admin:<id>` or a client key id), when, and when it ends as a time and
 as the time left. The time left is worked out from the expiry and the time of the read, so it is never an old figure from the API. An override
@@ -235,6 +235,27 @@ one it reached.
 when it ended) under their own heading, apart from those in force. The switch and the time zone are in the address (`history=1`, `zone=utc`),
 read against fixed values, and a value that does not match is dropped. It refreshes once a minute while the page is visible, under the same
 rules as the other views, and fits a phone width.
+
+### Making and ending overrides
+
+The page offers to make or end an override only when the signed-in credential has the `overrides` scope, as `whoami` reports it; with a
+read-only credential the view says so and shows no control. That is a convenience, not the control: the gateway checks the scope on every
+call. The intended setup is two named credentials, your everyday one with `read` and a separate **ops** credential with `read` and
+`overrides` and an expiry (for example `humpyard keygen gary-ops --admin --scopes read,overrides --expires 2027-01-01T00:00:00Z`), which you
+sign in with when you mean to act. An override it makes is recorded as made by `admin:gary-ops`, so the log says which credential acted.
+
+**Add an override** offers three kinds (take a target out of every route, stop trying a provider, cut a route to one target), with the names to
+choose from taken from the loaded configuration, a required reason and a duration of 30 minutes to 24 hours (the gateway's own maximum still
+applies and a refusal is shown in its words). As soon as the choice is complete the page asks the gateway for a **preview** of it and shows the
+result before anything can be made: each route the override would change, with its targets before and after. A route that would be left with
+**no target** is named in red as answering 503 until the override ends, and **Make the override stays disabled until you tick that you
+understand**; when no route would be left empty, making it needs only the reason. If the preview cannot be read, nothing can be made and the page
+says why; it never estimates the effect itself. Any change to the choice or the duration discards the preview and reads another, and clears the
+tick, so an old preview cannot be confirmed for something else. The preview counts a route's targets, not an individual request's capabilities or
+key limits, and says so.
+
+**End** on an override in force asks once ("End override 14 (...)?") and ends it only when confirmed; Cancel sends nothing. Ending only restores
+service, so it needs no preview. The list refreshes after either action.
 
 ## The Config view
 
@@ -451,7 +472,12 @@ The threat model of `add-ui-overrides-view` was checked against what was built; 
 
 | Threat | Mitigation | Test |
 |---|---|---|
-| An override's reason, subject or `created_by` contains markup | every string is a text node | `overrides-view.test.tsx` (`shows every string from the gateway as text`) |
+| An override's reason, subject or `created_by` contains markup | every string is a text node | `overrides-view.test.tsx` (`shows every string from the gateway as text`), `overrides-actions.test.tsx` (`shows every name from the gateway as text`) |
+| A stolen browser session with the everyday credential changes the gateway | that credential has only `read`: the page shows no control for it and the gateway refuses a write with 403 | `overrides-actions.test.tsx` (`shows no way to make or end an override to a credential that can only read`), `tests/admin_overrides_preview.rs` (`it_needs_the_read_scope_and_no_more`) |
+| A route is taken down with no warning | the preview is the gateway's; a route left with no target is named and Make stays disabled until it is ticked; a failed preview disables Make and is never estimated | `overrides-actions.test.tsx` (`names a route that would be left with no target`, `does not offer to make it when the preview cannot be read`) |
+| A stale preview is confirmed after the choice changed | any change discards the preview and the tick; Make is enabled only for a preview of the current choice | `overrides-actions.test.tsx` (`discards a preview when the choice changes`, `asks again, with the new duration`) |
+| The preview disagrees with what the planner then does | it runs the planner's own removal rule over the planner's route targets, and a test compares the two after the override is made | `tests/admin_overrides_preview.rs` (`the_preview_agrees_with_the_planner_once_the_override_is_made`) |
+| A page makes or ends more than it was asked | one POST to make, one DELETE of that id to end, nothing on Cancel; every read stays a GET with no body | `overrides-actions.test.tsx`, `client.test.ts` (`the override writes`) |
 | A crafted link sets the history switch or zone to inject a parameter | read against fixed values and dropped otherwise; the `history` parameter sent to the gateway is chosen by the page | `overrides-query.test.ts`, `overrides-view.test.tsx` (`drops a hostile history value`), `client.test.ts` |
 | The view reads or writes more than it should | one read of the list, and no write method for overrides exists in the client; every other client method fails the test | `overrides-view.test.tsx` (`reads only the overrides`) |
 | A page left open loads the gateway | the shared refresh rules: a hidden page reads nothing, no overlap, back off, stop on refusal | `overrides-view.test.tsx` (`makes no request while the page is hidden`, `returns to sign-in`), `refresh.test.ts` |

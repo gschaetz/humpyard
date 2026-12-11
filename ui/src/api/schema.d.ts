@@ -260,6 +260,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/overrides/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview what a runtime override would do
+         * @description Takes the body `POST /admin/v1/overrides` takes (the reason is optional and unused), makes and records nothing, and answers, for each route the override would change, how many targets the route has before and after (the overrides already in force counted both times) and which it removes, and which routes it would leave with no target. It applies the planner's own removal rule. It does not account for the capabilities, key limits and policy of an individual request.
+         */
+        post: operations["previewOverride"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/overrides/{id}": {
         parameters: {
             query?: never;
@@ -332,6 +352,34 @@ export interface components {
             route?: string;
             reason: string;
             expires_in_secs?: number;
+        };
+        /** @description As `CreateOverride`, with the reason optional and unused. */
+        PreviewOverride: {
+            /** @enum {string} */
+            kind: "disable_target" | "drain_provider" | "pin_route";
+            subject: string;
+            /** @description Required for `pin_route`. */
+            route?: string;
+            reason?: string;
+            expires_in_secs?: number;
+        };
+        OverridePreview: {
+            /** @description Each route the override would change, by name. */
+            routes: {
+                route: string;
+                /** @description Targets the route has now, its classes allowing and the overrides in force counted. */
+                before: number;
+                /** @description Targets it would have with this override as well. */
+                after: number;
+                /** @description The targets this override would take out. */
+                removed: string[];
+                /** @description True when `after` is 0: the route would answer 503 until the override ends. */
+                empty: boolean;
+            }[];
+            /** @description The routes that would be left with no target. */
+            leaves_empty: string[];
+            /** @description What the preview does not account for. */
+            note: string;
         };
         RevokeRequest: {
             reason: string;
@@ -1640,6 +1688,67 @@ export interface operations {
             };
             /** @description The override could not be stored. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewOverride"];
+            };
+        };
+        responses: {
+            /** @description What the override would do. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverridePreview"];
+                };
+            };
+            /** @description An unknown kind, a subject the configuration lacks, a pin the route does not allow, or a duration beyond the maximum: what creating refuses. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, unknown, expired or revoked credential. One shape for every reason. */
+            401: {
+                headers: {
+                    "WWW-Authenticate"?: "Bearer";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A valid credential without the scope the operation needs; `error.scope` names it. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No ledger is configured. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

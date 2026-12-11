@@ -81,12 +81,18 @@ Mint a credential with `humpyard keygen gary --admin --scopes read,overrides`: i
 | Endpoint | Scope | What it does |
 |---|---|---|
 | `GET /admin/v1/overrides` | `read` | the [runtime overrides](routing.md#runtime-overrides) in force; `?history=true` adds the last 30 days |
+| `POST /admin/v1/overrides/preview` | `read` | what an override would do, without making it: same body as creating (the reason is optional), answers per route the targets it has before and after and which it would remove, and names the routes it would leave with **no target**; stores and records nothing |
 | `POST /admin/v1/overrides` | `overrides` | creates one, under the same rules as `POST /v1/overrides` |
 | `DELETE /admin/v1/overrides/{id}` | `overrides` | removes one in force |
 | `POST /admin/v1/credentials/{id}/revoke` | `credentials` | revokes an admin credential: body `{"reason": "...", "expires_in_secs": 3600}` |
 | `DELETE /admin/v1/credentials/{id}/revoke` | `credentials` | ends that revocation early |
 | `POST /admin/v1/keys/{id}/revoke` | `credentials` | revokes a **client key** the same way, so a leaked one is retired without a deploy; same body |
 | `DELETE /admin/v1/keys/{id}/revoke` | `credentials` | ends that revocation early |
+
+The preview refuses what creating refuses (an unknown kind, a subject the loaded configuration lacks, a pin to a target the route does not list, a
+duration beyond the maximum, a gateway with no `[ledger]`) with the same status and code, counts the overrides already in force (two harmless ones
+that together empty a route are caught), and applies the same rule the request planner uses to take targets out of a route's plan, so what it
+predicts is what `explain` then reports. It counts a route's targets, not an individual request's capabilities, key limits or policy, and says so.
 
 An override made here is recorded as made by `admin:<id>` (a client key is recorded by its own id), so the audit
 rows say who did it.

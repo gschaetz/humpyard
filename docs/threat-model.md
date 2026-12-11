@@ -239,6 +239,22 @@ writes its own configuration while serving, so the boundary is the admin API rea
 | A read-only deployment is half-written | The write fails before anything replaces the file and says `config_file_read_only`; the patch still works | `tests/config_write.rs` (`a_directory_that_cannot_be_written_is_reported_and_the_patch_still_works`) |
 | A write bypasses review and the repository drifts from the gateway | Off by default and documented as unsuited to a pipeline-managed file; the fingerprint is exposed so drift can be alerted on (ADR 0025) | `docs/configuration.md`; the fingerprint metric |
 
+### B14: making and ending overrides from the admin page (`add-override-actions`)
+
+The admin page can make and end runtime overrides when the signed-in credential holds the `overrides` scope, and the gateway can preview one
+(`POST /admin/v1/overrides/preview`, `read`). An override only removes targets and always expires, but it **fails closed**: one that leaves a
+route with no target makes that route answer 503 until it ends, so the page is the first place a browser session can take a route down.
+
+| Threat | Mitigation | Enforced by |
+|---|---|---|
+| A stolen browser session with the everyday credential takes a route down | The everyday credential has `read` only; the page offers no action for it and the gateway refuses a write with 403. Acting needs a separate ops credential with an expiry, signed in on purpose | `tests/admin_overrides_preview.rs` (scope), `ui/src/overrides-actions.test.tsx` |
+| A cross-site page makes the browser make an override | The page's proxy refuses cross-site requests, requires a matching `Origin` and a JSON body on a write, and the credential is a bearer header held in memory, not a cookie the browser sends | `tests/ui.rs` (existing proxy rules) |
+| An override is made without seeing its effect | The preview is read from the gateway before Make is enabled; a route it would leave with no target is named and needs an explicit tick; a failed preview disables Make | `ui/src/overrides-actions.test.tsx` |
+| The preview and the planner disagree, so the warning is wrong | The preview applies the planner's own removal rule over its route targets, counts the overrides already in force, and a test compares it with `explain` after the override is made | `tests/admin_overrides_preview.rs` |
+| **Gap, stated:** the preview counts a route's pool and not an individual request | A request needing a capability the remaining targets lack can still fail on a route the preview says keeps targets; the preview says so in its `note` and the page shows it | the `note` field; `docs/routing.md` |
+| A preview becomes a way to probe the configuration | It needs `read` and returns only what `GET /admin/v1/config` already gives that credential | `tests/admin_overrides_preview.rs` |
+| An override made by mistake stays | It expires on its own (the gateway's default and maximum) and ending it is one confirming press | `tests/overrides_store.rs` (expiry), `ui/src/overrides-actions.test.tsx` |
+
 ## Gaps, in the order I would close them
 
 1. **Report channel.** A security policy and private reporting ([SECURITY.md](https://github.com/gschaetz/humpyard/blob/main/SECURITY.md)). Done with this page.

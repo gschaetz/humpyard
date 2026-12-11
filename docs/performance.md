@@ -678,3 +678,24 @@ Why: the admin page's Config view (`add-ui-config-view`) reads `GET /admin/v1/co
 `read` scope the page holds, builds its answer from the loaded configuration in memory (no ledger read) and is not behind the heavy-read gate, so there is
 no new load class and no code under `src/`: `scripts/select-checks.py` names no check for this change and the isolation tests were not re-run. Nothing
 was measured, because there is nothing new to measure.
+
+## Run 21: the override preview (2026-12-11)
+
+Why: `POST /admin/v1/overrides/preview` (`add-override-actions`) computes, for each route, which targets the overrides in force and a proposed one
+would take out. It is a read-scoped admin call that works only on the in-memory configuration and the in-memory list of overrides in force: it makes no
+ledger read, stores nothing, runs no request path code and is called once per change of the form in the admin page, never on a timer. ADR 0036 asks
+that administrative work never change the request path, and `scripts/select-checks.py` names three checks for this change (`architecture-rules`,
+`isolation-admin-reads`, `isolation-prune-contention`), which were run.
+
+What was measured: `cargo test --release --test isolation -- --ignored --nocapture` on the author's laptop with nothing else running. Both tests passed.
+
+| Test | Without the load | With it | Allowed rise |
+|---|---|---|---|
+| admin reads | 9.61 ms p99 | 6.41 ms | 1.00 ms |
+| a large prune | 10.32 ms p99 | 8.55 ms | 1.03 ms |
+
+Limits: those tests do not call the preview (it is not part of their load), so they show only that the change left the request path as it was, not
+the preview's own cost. That cost is a loop over the configured routes and their targets, over memory, and was not timed on its own; with the
+39 targets and 17 routes of the live gateway it is far below anything a person making an override would notice. The laptop numbers are not the CI
+runner's (the runs on the runner are recorded in CI). The rises are negative here because the unloaded half happened to be the slower one; the
+test judges a rise against the allowance, and neither half rose.
