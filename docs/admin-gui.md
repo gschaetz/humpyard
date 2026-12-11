@@ -206,8 +206,9 @@ already carry the figure, so it asks the gateway for nothing new.
 
 The table's headers sort its rows by any column (names A to Z, figures largest first; press again to reverse). The sort orders the
 table only: the drawing keeps its own order and its own choice of which tracks are drawn, the endpoints of a provider stay under
-it, and a sort is not kept in the address and asks the gateway for nothing. On a phone the table is a list without headers, so
-there is nothing to sort there.
+it, and a sort is not kept in the address and asks the gateway for nothing. On a phone the table is a list without headers, so a **Sort by**
+control above it (a select of the same columns and *Drawing order*, and a button that reverses the direction, worded for the column) does
+the headers' job. It is the same sort, not a second one: the headers and the control always agree, and it is shown at phone width only.
 
 The figures cover the newest decisions only when the gateway reports `truncated`, and the view says so. Widths change smoothly
 when a refresh moves them, unless your system asks for reduced motion. It refreshes once a minute while the page is visible.
@@ -485,6 +486,7 @@ The threat model of `add-ui-flow-view` was checked against what was built; each 
 | A provider's p90 is read as the gateway's own figure | worded "at most" (the largest of its endpoints' p90s, never a sum or average); each endpoint's own p90 is listed under it | `flow-group.test.ts`, `flow-layout.test.ts`, `flow-latency.test.tsx` |
 | A track with no answers shows `0 ms` and looks fast | a null p90 shows a dash and no label figure | `flow-latency.test.tsx` (`shows no p90 where a track never answered`) |
 | The new column makes the page read more | no new request: the figure comes from groups already read | `flow-latency.test.tsx` (`sorts by p90 without touching ... the reads`) |
+| The phone sort control and the headers disagree, or two sort controls are announced at once | one `sort` state read and written by both; the phone control is `display: none` above the phone breakpoint | `flow-sort-phone.test.tsx` (`agrees with the header buttons both ways`, `where the control is shown`) |
 | A sort misleads by reordering a capped list | the table holds every drawn row (the cap is applied before it), the drawing is unchanged and says so | `flow-drilldown.test.tsx` (`sorting the table`), `flow-sort.test.ts` |
 
 **Not closed:** the admin API has no per-credential rate limit, so a stolen or shared `read` credential can read as fast

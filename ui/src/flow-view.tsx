@@ -8,7 +8,7 @@ import { clock, ms } from "./format";
 import { loadFlow, readGrouping, type FlowData } from "./flow-data";
 import { flowGroups, modelOf, NOUNS, type FlowGroup } from "./flow-group";
 import { layoutFlow, type Layout, type Track } from "./flow-layout";
-import { pressed, sortRows, type Figures, type Sort, type SortKey } from "./flow-sort";
+import { firstClick, pressed, sortRows, type Figures, type Sort, type SortKey } from "./flow-sort";
 import { DEFAULT_FLOW, FLOW_WINDOWS, GROUPINGS, GROUPING_LABELS, PERSPECTIVES, PERSPECTIVE_LABELS, PICK, parseFlow, serialiseFlow, type FlowQuery, type Grouping } from "./flow-query";
 import { REFRESH_MS } from "./query";
 import { useRefreshed } from "./use-refreshed";
@@ -218,12 +218,51 @@ function ariaSort(sort: Sort | null, key: SortKey): "ascending" | "descending" |
   return sort?.by !== key ? "none" : sort.descending ? "descending" : "ascending";
 }
 
-function Table(props: { layout: Layout; by: Grouping; sort: Sort | null; onSort: (key: SortKey) => void; onResetSort: () => void; pick: string; onPick: (id: string) => void }) {
+/** The direction a sort runs, worded for the column: names A to Z, figures largest first. */
+function directionText(sort: Sort): string {
+  if (sort.by === "name") return sort.descending ? "Z to A" : "A to Z";
+  return sort.descending ? "Largest first" : "Smallest first";
+}
+
+/**
+ * The table's sort for a phone, where the header row (and its buttons) is hidden: a select of the same columns and a way to
+ * reverse the direction. It reads and writes the same sort the headers do, so the two cannot disagree. A stylesheet rule shows
+ * it at phone width only; at other widths the headers are the control.
+ */
+function PhoneSort(props: { by: Grouping; sort: Sort | null; onSetSort: (sort: Sort | null) => void }) {
+  const { sort } = props;
+  return (
+    <div class="flow-sort-phone">
+      <label>
+        Sort by{" "}
+        <select
+          value={sort?.by ?? ""}
+          onChange={(e) => {
+            const column = COLUMNS.find((c) => c.key === e.currentTarget.value);
+            props.onSetSort(column === undefined ? null : firstClick(column.key));
+          }}
+        >
+          <option value="">Drawing order</option>
+          {COLUMNS.map((c) => <option key={c.key} value={c.key}>{c.label(props.by)}</option>)}
+        </select>
+      </label>
+      {sort !== null && (
+        <button type="button" title="Reverse the order" onClick={() => { props.onSetSort({ by: sort.by, descending: !sort.descending }); }}>
+          {directionText(sort)}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Table(props: { layout: Layout; by: Grouping; sort: Sort | null; onSort: (key: SortKey) => void; onSetSort: (sort: Sort | null) => void; onResetSort: () => void; pick: string; onPick: (id: string) => void }) {
   const { layout, sort } = props;
   const noun = NOUNS[props.by];
   const traffic = layout.perspective === "traffic";
   const rows = sortRows(layout.tracks, figuresOf, sort);
   return (
+    <>
+    <PhoneSort by={props.by} sort={sort} onSetSort={props.onSetSort} />
     <table class="flow-table">
       <caption class="muted">
         Each track as text. In {PERSPECTIVE_LABELS[layout.perspective]}, share is of the {layout.trunk.toString()} {layout.unit} on the trunk.
@@ -286,6 +325,7 @@ function Table(props: { layout: Layout; by: Grouping; sort: Sort | null; onSort:
         ))}
       </tbody>
     </table>
+    </>
   );
 }
 
@@ -495,7 +535,7 @@ export function FlowView(props: { client: Client; onRefused: () => void; up: boo
           ) : (
             <>
               <Diagram layout={layout} route={flow.route} window={flow.window} by={drawnBy} pick={picked ? query.pick : ""} onPick={choose} />
-              <Table layout={layout} by={drawnBy} sort={sort} onSort={(key) => { setSort((current) => pressed(current, key)); }} onResetSort={() => { setSort(null); }} pick={picked ? query.pick : ""} onPick={choose} />
+              <Table layout={layout} by={drawnBy} sort={sort} onSort={(key) => { setSort((current) => pressed(current, key)); }} onSetSort={setSort} onResetSort={() => { setSort(null); }} pick={picked ? query.pick : ""} onPick={choose} />
               {(layout.hidden > 0 || showAll) && layout.all.length > 12 && (
                 <p class="muted">
                   <button type="button" onClick={() => { setShowAll(!showAll); }}>
