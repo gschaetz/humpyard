@@ -7,7 +7,7 @@ nothing else to install.
 
 The first screen is the **query view**: a query bar, a chart of one metric over time (or as a ranking), and a table
 of the groups it covers, drawn from `GET /admin/v1/stats`, `GET /admin/v1/stats/series` and `GET /admin/v1/health`. It
-only reads. Four more views sit beside it, **Decisions**, **Quota**, **Flow** and **Overrides** (below), chosen by tabs and by a `view` parameter in the
+only reads. Five more views sit beside it, **Decisions**, **Quota**, **Flow**, **Overrides** and **Config** (below), chosen by tabs and by a `view` parameter in the
 address, so a view can be bookmarked ([ADR 0041](adr/0041-gui-views-are-chosen-by-the-url-fragment-and-each-reads-only-its-own-parameters.md)).
 More views follow as separate changes ([ADR 0032](adr/0032-the-admin-gui-runs-as-its-own-process-from-the-same-binary.md),
 [ADR 0035](adr/0035-the-admin-apis-time-series-are-read-from-the-decision-log-at-query-time.md)).
@@ -226,14 +226,40 @@ that names something a reload removed is marked as doing nothing.
 
 A line above the list says what an override can cause: it only removes, it expires, and it **fails closed**, so overrides that leave a route with
 no target make that route answer 503 until they end. When the list is empty the view says nothing is in force and every target is eligible apart
-from endpoint health, and also that a gateway without a `[ledger]` cannot hold overrides and lists none: the endpoint answers an empty list either
-way, so the page cannot tell them apart and does not claim to. Overrides live on one gateway instance, so with several replicas the view shows the
+from endpoint health, and that overrides are kept in the ledger, so a gateway without one never has any. The overrides list answers an empty
+list either way, so this view does not claim to know which case it is; the Config view says whether a ledger is configured. Overrides live on one gateway instance, so with several replicas the view shows the
 one it reached.
 
 **Include the last 30 days of ended overrides** adds `history=true` to the read and lists the ended ones (status `expired` or `revoked`, with
 when it ended) under their own heading, apart from those in force. The switch and the time zone are in the address (`history=1`, `zone=utc`),
 read against fixed values, and a value that does not match is dropped. It refreshes once a minute while the page is visible, under the same
 rules as the other views, and fits a phone width.
+
+## The Config view
+
+`#view=config` shows what the running gateway loaded, from `GET /admin/v1/config` with the `read` scope the page already holds. It only
+reads: the configuration is rendered into a read-only ConfigMap by your deployment, and editing it (patches, the direct write) is a separate
+change that needs the `config` scope. The API omits every secret and the page shows only the fields it reads, so a provider's API key is
+"set" or "not set" and never shown, and extra headers are shown by name only.
+
+- **Loaded:** the configuration's fingerprint and when it was loaded, the listen address, whether a ledger is configured, how long decisions are
+  kept, the reload poll, whether discovery is on (with its state and how many targets it generated), and whether the admin API may write the
+  config file (`allow_config_writes`). If a refresh returns a different fingerprint than the page first read, it says the gateway reloaded its
+  configuration and when. Compare the fingerprint with the one for the configuration you meant to deploy.
+- **Providers:** base URL, whether a key is set, timeout and retries, extra header names, and the price and quota sources.
+- **Targets:** class, strengths, quality and endpoints, and **where each came from**: the file, discovery (generated), or **removed by an
+  override** (an override is taking it out right now; the word links to the Overrides view). It counts the targets per source, and filters by
+  name (a substring) and by source; both are in the address (`q`, `source`) and applied in the page, never sent to the gateway.
+- **Routes:** each route's type and source. Opening one shows its **resolved pool** and the targets **left out, each with the reason** the
+  gateway gives, which is where to look when a target you expect is not getting traffic from a route. A route with no resolved pool lists the
+  targets it names itself.
+- **Keys, profiles, actors and admin credentials:** each key's routes, budget behaviour and limits, rate and concurrency, profile, actor, owner
+  and whether it may read the configuration; profiles and actors as listed; admin credentials by id, scopes and expiry. The selector rules are
+  counted, not shown: they are matched in order and are read in the file.
+
+The sections other than Loaded, Targets and Routes start closed. It refreshes once a minute while the page is visible, under the same rules as
+the other views, takes its times in the zone chosen (`zone=utc` in the address), and fits a phone width. A response of an unexpected shape, or
+from an older gateway that lacks a field, shows a dash for what is missing and never breaks the page.
 
 ## Run it
 
@@ -403,6 +429,20 @@ The threat model of `add-ui-decisions-and-quota-views` was checked against what 
 | Many tabs refresh a heavy read | the same rules as the query view, a cap of 500 rows, an opened decision does not refresh | `use-refreshed.ts` over `refresh.ts`; `decisions-view.test.tsx` |
 | A gateway with no ledger looks like "nothing happened" | a 404 is shown as "no decision log" | `decisions-view.test.tsx` |
 | The filter list falls behind the gateway's outcomes | a test fails when an outcome in `src/error.rs` is missing from the list | `tests/ui_outcomes.rs` |
+
+### The Config view
+
+The threat model of `add-ui-config-view` was checked against what was built; each row is held by a test:
+
+| Threat | Mitigation | Test |
+|---|---|---|
+| A name or value from the gateway contains markup | every string is a text node; no raw HTML anywhere (the lint rule) | `config-view.test.tsx` (`shows every string from the gateway as text`) |
+| A secret is shown | only fields the page names are read (`config-model.ts`), a provider's key is a yes or no, headers are names; a response carrying a key in an unexpected field shows nothing of it | `config-model.test.ts` (`never carries a field it does not read`), `config-view.test.tsx` (providers, keys) |
+| A crafted link sets the filter to inject markup or a very long string | `q` is read against a pattern of at most 64 characters, `source` and `zone` against fixed values; the filter is never sent to the gateway | `config-query.test.ts`, `config-view.test.tsx` (`filters by source and by text`, `drops a hostile or over-long filter`) |
+| The page reads or writes more than it should | one read of the configuration; no write exists in the view and every other client method fails the test | `config-view.test.tsx` |
+| A response of an unexpected shape breaks the page or shows a wrong value | every field is read as optional and typed; a wrong type is absent | `config-model.test.ts`, `config-view.test.tsx` (`an unexpected shape`) |
+| A page left open loads the gateway | the shared refresh rules: a hidden page reads nothing, no overlap, back off, stop on refusal | `config-view.test.tsx`, `refresh.test.ts` |
+| A reload goes unnoticed and the reader acts on a stale picture | a changed fingerprint is stated | `config-view.test.tsx` (`says the gateway reloaded`) |
 
 ### The Overrides view
 

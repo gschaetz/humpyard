@@ -154,4 +154,19 @@ describe("the admin API client", () => {
       await expect(unauthorised.overrides()).rejects.toMatchObject({ status: 401 });
     });
   });
+
+  describe("the configuration call", () => {
+    it("reads the whole response of /admin/v1/config as it came, with no query", async () => {
+      const body = { config: { fingerprint: "abc" }, targets: {} };
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(respond(200, body));
+      expect(await createClient(() => "k", fetchImpl).configuration()).toEqual(body);
+      expect(fetchImpl.mock.calls[0]?.[0]).toBe("/admin/v1/config");
+      expect(fetchImpl.mock.calls[0]?.[1]?.method ?? "GET").toBe("GET");
+    });
+
+    it("fails with an ApiError for a refusal", async () => {
+      const refused = createClient(() => "k", vi.fn<typeof fetch>().mockResolvedValue(respond(403, { error: { message: "no scope" } })));
+      await expect(refused.configuration()).rejects.toMatchObject({ status: 403 });
+    });
+  });
 });

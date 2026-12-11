@@ -16,7 +16,7 @@ function fake(overrides: Partial<Client> = {}): Client {
     quota: () => Promise.reject(new Error("not used")),
     decisions: () => Promise.reject(new Error("not used")),
     health: () => Promise.reject(new Error("not used")),
-    exchangeToken: () => Promise.reject(new Error("not used")), overrides: () => Promise.reject(new Error("not used")),
+    exchangeToken: () => Promise.reject(new Error("not used")), overrides: () => Promise.reject(new Error("not used")), configuration: () => Promise.reject(new Error("not used")),
     ...overrides,
   };
 }
@@ -186,6 +186,17 @@ describe("the views", () => {
     await waitFor(() => { expect(overrides).toHaveBeenCalledWith(false, expect.anything()); });
     expect(window.location.hash).toBe("#view=overrides");
     expect(await screen.findByText(/No override is in force/)).toBeTruthy();
+  });
+
+  it("opens the Config view from its tab, reading the configuration for it only then", async () => {
+    const configuration = vi.fn<Client["configuration"]>().mockResolvedValue({ config: { fingerprint: "abc123def456" }, targets: {} });
+    render(<App client={fake({ configuration })} />);
+    expect(await screen.findByText("gary")).toBeTruthy();
+    expect(configuration).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Config" }));
+    await waitFor(() => { expect(configuration).toHaveBeenCalledTimes(1); });
+    expect(window.location.hash).toBe("#view=config");
+    expect(await screen.findByText("abc123def456")).toBeTruthy();
   });
 
   it("opens the view a link names, and Models for an unknown one", async () => {

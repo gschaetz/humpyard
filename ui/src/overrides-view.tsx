@@ -175,8 +175,8 @@ export function OverridesView(props: { client: Client; onRefused: () => void }) 
           <h3>In force</h3>
           {inForce.length === 0 ? (
             <p class="status">
-              No override is in force, so every target is eligible apart from endpoint health. (A gateway without a <code>[ledger]</code>{" "}
-              cannot hold overrides and lists none, and cannot be told apart from one with nothing in force.)
+              No override is in force, so every target is eligible apart from endpoint health. (Overrides are kept in the ledger, so a
+              gateway without one never has any.)
             </p>
           ) : (
             <InForce rows={inForce} zone={query.zone} now={now} />

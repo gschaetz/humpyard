@@ -180,6 +180,18 @@ details > summary { cursor: pointer; padding: 0.4rem 0; }
   .overrides-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
 }
 
+.config-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.config-section { margin-top: 0.75rem; }
+.config-section > summary { cursor: pointer; }
+.config-section > summary h3 { display: inline; }
+.config-loaded { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0; }
+.config-loaded dt { color: var(--muted); }
+.config-loaded dd { margin: 0; overflow-wrap: anywhere; }
+.config-route { margin: 0.25rem 0; }
+.config-route > summary { cursor: pointer; }
+.config-route ul { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
+@media (max-width: 40rem) { .config-loaded { grid-template-columns: 1fr; } .config-loaded dd { margin-bottom: 0.35rem; } }
+
 /* The Flow view: tracks drawn like the mark. Widths glide between refreshes; reduced motion turns that off. */
 .flow-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
 .flow-bar select, .flow-bar input[type="search"] { max-width: 14rem; }
