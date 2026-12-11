@@ -25,7 +25,7 @@ function decision(id: string, over: Partial<Decision> = {}): Decision {
 function client(decisions: Client["decisions"], over: Partial<Client> = {}): Client {
   const unused = () => Promise.reject(new Error("not used"));
   return {
-    whoami: unused, contractVersion: unused, stats: unused, series: unused, health: unused, quota: unused, exchangeToken: unused, overrides: unused,
+    whoami: unused, contractVersion: unused, stats: unused, series: unused, health: unused, quota: unused, exchangeToken: unused, overrides: unused, configuration: unused,
     config: () => Promise.resolve({ targets: {}, routes: { fast: {}, deep: {} } }),
     decisions,
     ...over,

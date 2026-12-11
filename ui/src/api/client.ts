@@ -104,6 +104,11 @@ export interface Client {
   health(options?: Options): Promise<Health>;
   /** The effective configuration, of which the page reads the targets' endpoints and prices. */
   config(options?: Options): Promise<Config>;
+  /**
+   * The whole of `GET /admin/v1/config`, as the gateway sent it, for `readConfig` to read. The narrow `config()` above is what
+   * the other views use; this is the Config view's, because the API's contract describes the response only loosely.
+   */
+  configuration(options?: Options): Promise<unknown>;
   /** Each provider's usage windows, or why they are unknown. */
   quota(options?: Options): Promise<Quota>;
   /**
@@ -204,6 +209,7 @@ export function createClient(
     },
     health: (options) => getJson<Health>("/admin/v1/health", undefined, options),
     config: (options) => getJson<Config>("/admin/v1/config", undefined, options),
+    configuration: (options) => getJson<unknown>("/admin/v1/config", undefined, options),
     quota: (options) => getJson<Quota>("/admin/v1/quota", undefined, options),
     overrides: async (history = false, options) => {
       const list = await getJson<{ overrides?: Override[] }>("/admin/v1/overrides", { history: history ? "true" : undefined }, options);

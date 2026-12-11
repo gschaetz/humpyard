@@ -3,6 +3,7 @@ import { VIEWS, parseView, viewFragment } from "./views";
 import { parseQuery } from "./query";
 import { parseDecisions } from "./decisions-query";
 import { DEFAULT_FLOW, parseFlow } from "./flow-query";
+import { DEFAULT_CONFIG, parseConfig } from "./config-query";
 import { DEFAULT_OVERRIDES, parseOverrides } from "./overrides-query";
 
 describe("the view in the fragment", () => {
@@ -35,6 +36,14 @@ describe("the view in the fragment", () => {
     // Another view's parameters change nothing in the flow, and the flow's `window` is its own fixed list.
     expect(parseFlow("view=decisions&outcome=ok&since=24h&request=abc&limit=200&zone=utc")).toEqual(DEFAULT_FLOW);
     expect(parseFlow("view=flow&window=30d").window).toBe(DEFAULT_FLOW.window);
+  });
+
+  it("opens the Config view, which reads only its own parameters", () => {
+    expect(parseView("#view=config")).toBe("config");
+    expect(viewFragment("config")).toBe("view=config");
+    expect(parseConfig("view=flow&route=fast&pick=x&window=7d&history=1&outcome=ok")).toEqual(DEFAULT_CONFIG);
+    expect(parseConfig("view=config&source=everything&q=%3Cb%3E")).toEqual(DEFAULT_CONFIG);
+    expect(parseOverrides("view=config&q=kilo&source=generated&zone=utc&history=1")).toEqual({ history: true, zone: "utc" });
   });
 
   it("opens the Overrides view, which reads only its own parameters", () => {

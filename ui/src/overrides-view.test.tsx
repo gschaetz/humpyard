@@ -13,7 +13,7 @@ function row(over: Partial<Override> = {}): Override {
 /** A client whose `overrides` answers, and whose every other read fails the test. */
 function client(overrides: Client["overrides"]): Client {
   const forbidden = () => Promise.reject(new Error("the Overrides view must read only the overrides"));
-  return { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, overrides };
+  return { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, configuration: forbidden, overrides };
 }
 const show = (c: Client, onRefused = () => undefined) => render(<OverridesView client={c} onRefused={onRefused} />);
 
@@ -63,10 +63,11 @@ describe("the overrides in force", () => {
     expect(await screen.findByText(/fails closed/)).toBeTruthy();
   });
 
-  it("says nothing is in force, that every target is eligible, and that a gateway without a ledger looks the same", async () => {
+  it("says nothing is in force and that every target is eligible, and that overrides are kept in the ledger without claiming which case this is", async () => {
     show(client(() => Promise.resolve([])));
     await screen.findByText(/No override is in force, so every target is eligible apart from endpoint health/);
-    expect(screen.getByText(/cannot hold overrides and lists none, and cannot be told apart/)).toBeTruthy();
+    expect(screen.getByText(/Overrides are kept in the ledger, so a gateway without one never has any/)).toBeTruthy();
+    expect(screen.queryByText(/cannot be told apart/)).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
   });
 

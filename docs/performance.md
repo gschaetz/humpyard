@@ -671,3 +671,10 @@ Why: the admin page's Overrides view (`add-ui-overrides-view`) reads `GET /admin
 its switch is on. That endpoint already exists, needs the `read` scope the page holds, reads the small override store (one row per operator
 decision) and is not behind the heavy-read gate, so there is no new load class and no code under `src/`: `scripts/select-checks.py` names no check
 for this change and the isolation tests were not re-run. Nothing was measured, because there is nothing new to measure.
+
+## Run 20: the Config view (2026-12-10)
+
+Why: the admin page's Config view (`add-ui-config-view`) reads `GET /admin/v1/config` once a minute while visible. That endpoint already exists, needs the
+`read` scope the page holds, builds its answer from the loaded configuration in memory (no ledger read) and is not behind the heavy-read gate, so there is
+no new load class and no code under `src/`: `scripts/select-checks.py` names no check for this change and the isolation tests were not re-run. Nothing
+was measured, because there is nothing new to measure.

@@ -23,7 +23,7 @@ function decision(id: string, target: string, attempts: Attempt[] = [], over: Re
 
 function client(decisions: Client["decisions"], stat: Client["stats"] = standard): Client {
   const forbidden = () => Promise.reject(new Error("not read by the Flow view"));
-  return { whoami: forbidden, contractVersion: forbidden, series: forbidden, health: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, config: forbidden, decisions, stats: stat };
+  return { whoami: forbidden, contractVersion: forbidden, series: forbidden, health: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, configuration: forbidden, config: forbidden, decisions, stats: stat };
 }
 const noDecisions = () => Promise.reject(new Error("no decisions may be read"));
 const none = () => undefined;

@@ -5,7 +5,7 @@ import { QuotaView } from "./quota-view";
 
 function client(quota: Client["quota"]): Client {
   const unused = () => Promise.reject(new Error("not used"));
-  return { whoami: unused, contractVersion: unused, stats: unused, series: unused, health: unused, config: unused, decisions: unused, exchangeToken: unused, overrides: unused, quota };
+  return { whoami: unused, contractVersion: unused, stats: unused, series: unused, health: unused, config: unused, decisions: unused, exchangeToken: unused, overrides: unused, configuration: unused, quota };
 }
 
 const fresh: Quota = {

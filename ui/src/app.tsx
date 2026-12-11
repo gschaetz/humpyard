@@ -6,6 +6,7 @@ import { contractNotice } from "./api/version";
 import badge from "./assets/humpyard-badge.svg";
 import { DecisionsView } from "./decisions-view";
 import { FlowView } from "./flow-view";
+import { ConfigView } from "./config-view";
 import { OverridesView } from "./overrides-view";
 import { UpHome } from "./home";
 import { takeTokenFromLocation } from "./link-token";
@@ -173,6 +174,8 @@ export function App(props: { client?: Client; local?: LocalClient }) {
               <FlowView client={client} onRefused={refused} up={phase.up !== null} />
             ) : view === "overrides" ? (
               <OverridesView client={client} onRefused={refused} />
+            ) : view === "config" ? (
+              <ConfigView client={client} onRefused={refused} />
             ) : phase.up === null ? (
               <QueryView client={client} onRefused={refused} />
             ) : (
