@@ -323,6 +323,27 @@ pub enum OverrideError {
     Ledger(#[from] LedgerError),
 }
 
+/// The checks on a request to create an override that need no store: a pin names a route and no other kind does, and
+/// the duration is within bounds. Creating and the preview both call this, so they refuse the same things.
+///
+/// # Errors
+/// [`OverrideError::PinNeedsRoute`], [`OverrideError::RouteNotAllowed`] or [`OverrideError::Expiry`].
+pub fn check_shape(
+    kind: Kind,
+    route: Option<&str>,
+    requested_secs: Option<u64>,
+    limits: OverridesConfig,
+) -> Result<(), OverrideError> {
+    match (kind, route) {
+        (Kind::PinRoute, None) => return Err(OverrideError::PinNeedsRoute),
+        (Kind::DisableTarget | Kind::DrainProvider, Some(_)) => {
+            return Err(OverrideError::RouteNotAllowed);
+        }
+        _ => {}
+    }
+    expiry_ms(0, requested_secs, limits).map(|_| ())
+}
+
 /// When an override created at `now_ms` for `requested` seconds (or the default) expires. Refuses zero and
 /// anything over the configured maximum, so no override lasts forever.
 ///
@@ -546,13 +567,12 @@ impl OverrideStore for LedgerOverrides {
         if request.reason.trim().is_empty() {
             return Err(OverrideError::NoReason);
         }
-        match (request.kind, &request.route) {
-            (Kind::PinRoute, None) => return Err(OverrideError::PinNeedsRoute),
-            (Kind::DisableTarget | Kind::DrainProvider, Some(_)) => {
-                return Err(OverrideError::RouteNotAllowed);
-            }
-            _ => {}
-        }
+        check_shape(
+            request.kind,
+            request.route.as_deref(),
+            request.expires_in_secs,
+            limits,
+        )?;
         let expires_ms = expiry_ms(now_ms, request.expires_in_secs, limits)?;
         let new = NewOverride {
             kind: request.kind.as_str().to_string(),

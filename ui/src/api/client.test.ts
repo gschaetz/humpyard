@@ -169,4 +169,66 @@ describe("the admin API client", () => {
       await expect(refused.configuration()).rejects.toMatchObject({ status: 403 });
     });
   });
+
+  describe("the override writes", () => {
+    const preview = { routes: [{ route: "fast", before: 2, after: 0, removed: ["a", "b"], empty: true }], leaves_empty: ["fast"], note: "n" };
+
+    it("previews with a JSON POST to the preview path, the credential as a bearer, and nothing else", async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(respond(200, preview));
+      const body = { kind: "drain_provider" as const, subject: "kilocode", expires_in_secs: 3600 };
+      expect(await createClient(() => "k", fetchImpl).previewOverride(body)).toEqual(preview);
+      const [url, init] = fetchImpl.mock.calls[0] ?? [];
+      expect(url).toBe("/admin/v1/overrides/preview");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(init?.body as string)).toEqual(body);
+      const headers = init?.headers as Record<string, string>;
+      expect(headers["Content-Type"]).toBe("application/json");
+      expect(headers.Authorization).toBe("Bearer k");
+      expect(init?.cache).toBe("no-store");
+    });
+
+    it("creates with a JSON POST to /admin/v1/overrides carrying the reason", async () => {
+      const made = { id: 15, kind: "drain_provider", subject: "groq" };
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(respond(201, made));
+      const body = { kind: "drain_provider" as const, subject: "groq", reason: "out of credit", expires_in_secs: 14400 };
+      expect(await createClient(() => "k", fetchImpl).createOverride(body)).toEqual(made);
+      const [url, init] = fetchImpl.mock.calls[0] ?? [];
+      expect(url).toBe("/admin/v1/overrides");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(init?.body as string)).toEqual(body);
+    });
+
+    it("ends with a DELETE of that id and no body, and refuses anything that is not an id", async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(respond(200, { id: 14, removed: true }));
+      const client = createClient(() => "k", fetchImpl);
+      await client.endOverride(14);
+      const [url, init] = fetchImpl.mock.calls[0] ?? [];
+      expect(url).toBe("/admin/v1/overrides/14");
+      expect(init?.method).toBe("DELETE");
+      expect(init?.body).toBeUndefined();
+      expect((init?.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+      for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+        await expect(client.endOverride(bad)).rejects.toThrow(/not an id/);
+      }
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it("carries the gateway's own words and status for a refusal, and for an unreachable gateway", async () => {
+      const refused = createClient(() => "k", vi.fn<typeof fetch>().mockResolvedValue(respond(400, { error: { code: "invalid_override", message: "target `x` is not in the loaded configuration" } })));
+      await expect(refused.createOverride({ kind: "disable_target", subject: "x", reason: "r" })).rejects.toMatchObject({ status: 400, code: "invalid_override", message: "target `x` is not in the loaded configuration" });
+      const forbidden = createClient(() => "k", vi.fn<typeof fetch>().mockResolvedValue(respond(403, { error: { code: "admin_scope_required", message: "needs overrides" } })));
+      await expect(forbidden.endOverride(1)).rejects.toMatchObject({ status: 403 });
+      const down = createClient(() => "k", vi.fn<typeof fetch>().mockRejectedValue(new TypeError("network")));
+      await expect(down.previewOverride({ kind: "disable_target", subject: "x" })).rejects.toMatchObject({ status: 0 });
+    });
+
+    it("leaves every read as it was: no method and no body", async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(respond(200, { overrides: [] }));
+      await createClient(() => "k", fetchImpl).overrides(true);
+      const init = fetchImpl.mock.calls[0]?.[1];
+      expect(init?.method).toBeUndefined();
+      expect(init?.body).toBeUndefined();
+      expect((init?.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+    });
+  });
 });

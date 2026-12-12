@@ -173,7 +173,7 @@ export function App(props: { client?: Client; local?: LocalClient }) {
             ) : view === "flow" ? (
               <FlowView client={client} onRefused={refused} up={phase.up !== null} />
             ) : view === "overrides" ? (
-              <OverridesView client={client} onRefused={refused} />
+              <OverridesView client={client} onRefused={refused} scopes={phase.principal.scopes} />
             ) : view === "config" ? (
               <ConfigView client={client} onRefused={refused} />
             ) : phase.up === null ? (

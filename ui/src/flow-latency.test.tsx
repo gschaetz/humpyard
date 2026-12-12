@@ -10,7 +10,7 @@ const routes = stats(group("fast", { requests: 100 }));
 function client(rows: ReturnType<typeof stats>, stat?: Client["stats"]): Client {
   const forbidden = () => Promise.reject(new Error("the Flow view must read only the statistics"));
   return {
-    whoami: forbidden, contractVersion: forbidden, series: forbidden, health: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, configuration: forbidden, config: forbidden, decisions: forbidden,
+    whoami: forbidden, contractVersion: forbidden, series: forbidden, health: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, configuration: forbidden, previewOverride: forbidden, createOverride: forbidden, endOverride: forbidden, config: forbidden, decisions: forbidden,
     stats: stat ?? ((q: StatsQuery = {}) => Promise.resolve(q.groupBy === "route" ? routes : rows)),
   };
 }

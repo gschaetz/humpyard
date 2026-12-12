@@ -13,7 +13,7 @@ function row(over: Partial<Override> = {}): Override {
 /** A client whose `overrides` answers, and whose every other read fails the test. */
 function client(overrides: Client["overrides"]): Client {
   const forbidden = () => Promise.reject(new Error("the Overrides view must read only the overrides"));
-  return { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, configuration: forbidden, overrides };
+  return { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, configuration: forbidden, previewOverride: forbidden, createOverride: forbidden, endOverride: forbidden, overrides };
 }
 const show = (c: Client, onRefused = () => undefined) => render(<OverridesView client={c} onRefused={onRefused} />);
 

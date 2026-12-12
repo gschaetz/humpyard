@@ -1778,6 +1778,98 @@
         }
       }
     },
+    "/admin/v1/overrides/preview": {
+      "post": {
+        "operationId": "previewOverride",
+        "summary": "Preview what a runtime override would do",
+        "description": "Takes the body `POST /admin/v1/overrides` takes (the reason is optional and unused), makes and records nothing, and answers, for each route the override would change, how many targets the route has before and after (the overrides already in force counted both times) and which it removes, and which routes it would leave with no target. It applies the planner's own removal rule. It does not account for the capabilities, key limits and policy of an individual request.",
+        "security": [
+          {
+            "adminBearer": [
+              "read"
+            ]
+          }
+        ],
+        "x-error-codes": [
+          "admin_credential_invalid",
+          "admin_scope_required",
+          "invalid_override",
+          "overrides_need_ledger"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewOverride"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the override would do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverridePreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown, expired or revoked credential. One shape for every reason.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "Bearer"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A valid credential without the scope the operation needs; `error.scope` names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown kind, a subject the configuration lacks, a pin the route does not allow, or a duration beyond the maximum: what creating refuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No ledger is configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/overrides/{id}": {
       "delete": {
         "operationId": "removeOverride",
@@ -2044,6 +2136,97 @@
           "expires_in_secs": {
             "type": "integer",
             "minimum": 1
+          }
+        }
+      },
+      "PreviewOverride": {
+        "type": "object",
+        "required": [
+          "kind",
+          "subject"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "disable_target",
+              "drain_provider",
+              "pin_route"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string",
+            "description": "Required for `pin_route`."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "expires_in_secs": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "description": "As `CreateOverride`, with the reason optional and unused."
+      },
+      "OverridePreview": {
+        "type": "object",
+        "required": [
+          "routes",
+          "leaves_empty",
+          "note"
+        ],
+        "properties": {
+          "routes": {
+            "type": "array",
+            "description": "Each route the override would change, by name.",
+            "items": {
+              "type": "object",
+              "required": [
+                "route",
+                "before",
+                "after",
+                "removed",
+                "empty"
+              ],
+              "properties": {
+                "route": {
+                  "type": "string"
+                },
+                "before": {
+                  "type": "integer",
+                  "description": "Targets the route has now, its classes allowing and the overrides in force counted."
+                },
+                "after": {
+                  "type": "integer",
+                  "description": "Targets it would have with this override as well."
+                },
+                "removed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The targets this override would take out."
+                },
+                "empty": {
+                  "type": "boolean",
+                  "description": "True when `after` is 0: the route would answer 503 until the override ends."
+                }
+              }
+            }
+          },
+          "leaves_empty": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The routes that would be left with no target."
+          },
+          "note": {
+            "type": "string",
+            "description": "What the preview does not account for."
           }
         }
       },

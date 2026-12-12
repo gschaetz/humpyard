@@ -16,7 +16,7 @@ const targets = stats(
 function client(stat: Client["stats"]): Client {
   const forbidden = () => Promise.reject(new Error("the Flow view must read only the statistics"));
   return {
-    whoami: forbidden, contractVersion: forbidden, series: forbidden, health: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, configuration: forbidden,
+    whoami: forbidden, contractVersion: forbidden, series: forbidden, health: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, configuration: forbidden, previewOverride: forbidden, createOverride: forbidden, endOverride: forbidden,
     config: forbidden, decisions: forbidden,
     stats: stat,
   };
