@@ -16,6 +16,7 @@ export default defineConfig({
   server: { fs: { allow: [".."] } },
   test: {
     environment: "jsdom",
+    setupFiles: ["src/test-setup.ts"],
     // Vitest replaces a stylesheet with an empty string unless told to process it; a test reads `styles.css` as text to
     // check the rules the Flow view relies on (reduced motion, the phone layout).
     css: { include: [/styles\.css/] },
