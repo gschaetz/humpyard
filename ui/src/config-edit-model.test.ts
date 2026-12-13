@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { addIntent, describe as words, parseQuality, parseStrengths, toEdits, type Intent } from "./config-edit-model";
+import { readConfig } from "./config-model";
+
+const model = readConfig({
+  targets: { a: { source: "file" }, b: { source: "file" }, c: { source: "file" } },
+  routes: { fast: { type: "fallback", source: "file", targets: ["a", "b"] }, deep: { type: "fallback", source: "file", targets: ["c"] } },
+});
+
+describe("the draft's intents", () => {
+  it("are written in plain words", () => {
+    expect(words({ kind: "add_target", route: "fast", target: "c" })).toBe("Add c to route fast");
+    expect(words({ kind: "remove_target", route: "fast", target: "a" })).toBe("Remove a from route fast");
+    expect(words({ kind: "strengths", target: "a", strengths: ["big", "free"] })).toBe("Set the strengths of a to big, free");
+    expect(words({ kind: "strengths", target: "a", strengths: [] })).toBe("Give a no strengths");
+    expect(words({ kind: "quality", target: "a", quality: 0.8 })).toBe("Set the quality of a to 0.8");
+    expect(words({ kind: "quality", target: "a", quality: null })).toBe("Clear the quality of a");
+    expect(words({ kind: "remove_definition", target: "a" })).toBe("Remove the target a from the file");
+  });
+});
+
+describe("what was typed", () => {
+  it("reads strengths separated by commas or spaces, without repeats", () => {
+    expect(parseStrengths("big, free  big")).toEqual({ ok: true, strengths: ["big", "free"] });
+    expect(parseStrengths("")).toEqual({ ok: true, strengths: [] });
+  });
+  it("refuses a strength outside the gateway's form, and more than eight", () => {
+    expect(parseStrengths("Big").ok).toBe(false);
+    expect(parseStrengths("a/b").ok).toBe(false);
+    expect(parseStrengths("x".repeat(33)).ok).toBe(false);
+    expect(parseStrengths("a b c d e f g h i").ok).toBe(false);
+  });
+  it("reads a quality from 0 to 1, and an empty text as clearing it", () => {
+    expect(parseQuality("0.8")).toEqual({ ok: true, quality: 0.8 });
+    expect(parseQuality(" ")).toEqual({ ok: true, quality: null });
+    for (const bad of ["1.2", "-0.1", "abc", "NaN"]) expect(parseQuality(bad).ok).toBe(false);
+  });
+});
+
+describe("adding to the draft", () => {
+  it("lets the last strengths, quality or removal of a target win", () => {
+    let d: Intent[] = [];
+    d = addIntent(d, { kind: "quality", target: "a", quality: 0.5 });
+    d = addIntent(d, { kind: "quality", target: "a", quality: 0.9 });
+    d = addIntent(d, { kind: "quality", target: "b", quality: 0.1 });
+    expect(d).toEqual([{ kind: "quality", target: "a", quality: 0.9 }, { kind: "quality", target: "b", quality: 0.1 }]);
+  });
+  it("cancels an addition with the removal of the same target, and does not repeat a line", () => {
+    let d = addIntent([], { kind: "add_target", route: "fast", target: "c" });
+    d = addIntent(d, { kind: "add_target", route: "fast", target: "c" });
+    expect(d).toHaveLength(1);
+    d = addIntent(d, { kind: "remove_target", route: "fast", target: "c" });
+    expect(d).toEqual([]);
+  });
+});
+
+describe("the edits for a draft", () => {
+  it("replaces a route's list whole, once, from the list the page read", () => {
+    const edits = toEdits([{ kind: "add_target", route: "fast", target: "c" }, { kind: "remove_target", route: "fast", target: "a" }], model);
+    expect(edits).toEqual([{ op: "set", path: ["routes", "fast", "targets"], value: ["b", "c"] }]);
+  });
+  it("makes no edit for a line that nets out to the list as it was", () => {
+    expect(toEdits([{ kind: "remove_target", route: "fast", target: "zzz" }], model)).toEqual([]);
+  });
+  it("sets, and removes when empty or cleared, a target's strengths and quality", () => {
+    const edits = toEdits(
+      [
+        { kind: "strengths", target: "a", strengths: ["big"] },
+        { kind: "strengths", target: "b", strengths: [] },
+        { kind: "quality", target: "a", quality: 0.8 },
+        { kind: "quality", target: "b", quality: null },
+      ],
+      model,
+    );
+    expect(edits).toEqual([
+      { op: "set", path: ["targets", "a", "strengths"], value: ["big"] },
+      { op: "remove", path: ["targets", "b", "strengths"] },
+      { op: "set", path: ["targets", "a", "quality"], value: 0.8 },
+      { op: "remove", path: ["targets", "b", "quality"] },
+    ]);
+  });
+  it("removes a target last, and drops that target's own setting edits", () => {
+    const edits = toEdits([{ kind: "remove_definition", target: "a" }, { kind: "quality", target: "a", quality: 0.2 }, { kind: "quality", target: "b", quality: 0.3 }], model);
+    expect(edits).toEqual([{ op: "set", path: ["targets", "b", "quality"], value: 0.3 }, { op: "remove_table", path: ["targets", "a"] }]);
+  });
+});

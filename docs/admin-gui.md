@@ -259,9 +259,9 @@ service, so it needs no preview. The list refreshes after either action.
 
 ## The Config view
 
-`#view=config` shows what the running gateway loaded, from `GET /admin/v1/config` with the `read` scope the page already holds. It only
-reads: the configuration is rendered into a read-only ConfigMap by your deployment, and editing it (patches, the direct write) is a separate
-change that needs the `config` scope. The API omits every secret and the page shows only the fields it reads, so a provider's API key is
+`#view=config` shows what the running gateway loaded, from `GET /admin/v1/config` with the `read` scope the page already holds. With a
+credential that also holds the `config` scope it can draft, review and, where the gateway allows, apply a few edits to the configuration file
+([below](#editing-the-configuration-from-the-page)); with `read` alone it only reads. The API omits every secret and the page shows only the fields it reads, so a provider's API key is
 "set" or "not set" and never shown, and extra headers are shown by name only.
 
 - **Loaded:** the configuration's fingerprint and when it was loaded, the listen address, whether a ledger is configured, how long decisions are
@@ -278,6 +278,29 @@ change that needs the `config` scope. The API omits every secret and the page sh
 - **Keys, profiles, actors and admin credentials:** each key's routes, budget behaviour and limits, rate and concurrency, profile, actor, owner
   and whether it may read the configuration; profiles and actors as listed; admin credentials by id, scopes and expiry. The selector rules are
   counted, not shown: they are matched in order and are read in the file.
+
+### Editing the configuration from the page
+
+A credential holding `config` (the page reads its scopes from `whoami`) sees a **Draft changes** panel and edit controls for a small set of
+routing edits, and only for what the configuration *file* holds:
+
+- a route that lists its own `targets`: **add** a target (chosen from the loaded targets) or **remove** one;
+- a target: set its **strengths** (the tags that put it into pool routes; 1 to 32 lowercase letters, digits, `-` or `_`, at most 8) and its
+  **quality** (0 to 1, empty clears it), or **remove it from the file**.
+
+A target discovery added, a target an override is removing, and a pool route (whose members follow the targets' strengths) show no control and say
+why. Providers, keys, profiles, budgets and the rest stay read-only here. Each choice becomes a line in the draft, in words; nothing is sent until
+you press **Review**, which sends the edits and the fingerprint the page read to `POST /admin/v1/config/patch` and shows the gateway's own
+unified diff, or its refusal in its own words (an edit that does not fit the file, a file that would not load, for example a route left with no
+target). The diff masks key hashes, credential hashes and header values. Changing the draft, or the gateway's fingerprint changing, sets the
+review aside; a stale fingerprint says so, reads the configuration again and keeps the draft.
+
+**Apply** appears only for a current review of a draft that changes the file, when the gateway reports `allow_config_writes` **and** the
+credential holds `config_write`. It needs one tick (the file will be replaced and the gateway will reload), sends one
+`POST /admin/v1/config/write` with the reviewed edits and fingerprint, and shows whether the reload took effect in the gateway's words. In any
+other case the page says why it cannot apply and the diff is what to change in the file or the pipeline that renders it. On a deployment
+that renders the file read-only (for example a ConfigMap) that is the normal outcome: review here, change it where the file is made. No new
+credential is needed to review: `read` and `config` are enough.
 
 The sections other than Loaded, Targets and Routes start closed. It refreshes once a minute while the page is visible, under the same rules as
 the other views, takes its times in the zone chosen (`zone=utc` in the address), and fits a phone width. A response of an unexpected shape, or
@@ -465,6 +488,19 @@ The threat model of `add-ui-config-view` was checked against what was built; eac
 | A response of an unexpected shape breaks the page or shows a wrong value | every field is read as optional and typed; a wrong type is absent | `config-model.test.ts`, `config-view.test.tsx` (`an unexpected shape`) |
 | A page left open loads the gateway | the shared refresh rules: a hidden page reads nothing, no overlap, back off, stop on refusal | `config-view.test.tsx`, `refresh.test.ts` |
 | A reload goes unnoticed and the reader acts on a stale picture | a changed fingerprint is stated | `config-view.test.tsx` (`says the gateway reloaded`) |
+
+### Editing from the Config view
+
+The threat model of `add-ui-config-edit` was checked against what was built; each row is held by a test:
+
+| Threat | Mitigation | Test |
+|---|---|---|
+| A read-only credential changes the configuration | the controls need `config`; Apply needs `config_write` and the gateway's opt-in; the gateway checks each again | `config-edit.test.tsx` (`who sees the edit controls`, `apply`) |
+| Apply is sent where writes are off | the page calls write only when `allow_config_writes` and `config_write` both hold, once per press | `config-edit.test.tsx` (`is not offered, and no write is ever sent`) |
+| An edit is applied against a configuration the reader did not see | review sends the viewed fingerprint; a stale answer or a changed fingerprint sets the review aside | `config-edit.test.tsx` (`on a stale fingerprint`, `when a refresh shows another fingerprint`) |
+| The diff leaks a secret | the gateway masks them; the page shows the diff as text and reads nothing else | `config-edit.test.tsx` (`as text`), `tests/config_patch.rs` |
+| A name or message is rendered as markup | every string is a text node | `config-edit.test.tsx` |
+| A mistaken edit breaks routing | review shows the diff; the gateway refuses a file that would not load; apply reports the reload's outcome | `config-edit.test.tsx` (`shows a refusal`, `did not take effect`) |
 
 ### The Overrides view
 

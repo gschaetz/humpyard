@@ -17,6 +17,9 @@ export type QuotaWindow = components["schemas"]["QuotaWindow"];
 export type Decision = components["schemas"]["Decision"];
 export type Override = components["schemas"]["Override"];
 export type OverridePreview = components["schemas"]["OverridePreview"];
+export type ConfigEdit = components["schemas"]["ConfigEdit"];
+export type ConfigPatch = components["schemas"]["ConfigPatch"];
+export type ConfigWrite = components["schemas"]["ConfigWrite"];
 /** What the page sends to preview or make an override; the reason is required to make one and unused to preview. */
 export interface NewOverride {
   kind: components["schemas"]["CreateOverride"]["kind"];
@@ -66,6 +69,8 @@ export class ApiError extends Error {
     message: string,
     /** The `Retry-After` the gateway sent, in milliseconds; null when it sent none. */
     readonly retryAfterMs: number | null = null,
+    /** On a stale fingerprint, the configuration file's fingerprint now; null otherwise. */
+    readonly currentFingerprint: string | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -135,6 +140,16 @@ export interface Client {
   createOverride(body: NewOverride & { reason: string }, options?: Options): Promise<Override>;
   /** Ends an override in force (`overrides` scope). */
   endOverride(id: number, options?: Options): Promise<void>;
+  /**
+   * Turns edits into a validated patch against the configuration file and returns its diff; nothing is written (`config`
+   * scope). `fingerprint` is the one the page last read.
+   */
+  patchConfig(fingerprint: string, edits: ConfigEdit[], options?: Options): Promise<ConfigPatch>;
+  /**
+   * Applies the edits to the file and reloads (`config_write` scope, and only on a gateway that allows writes). The page
+   * calls it only after a review and only when both hold.
+   */
+  writeConfig(fingerprint: string, edits: ConfigEdit[], options?: Options): Promise<ConfigWrite>;
   /** The newest decisions of every key, filtered by the gateway. A 404 means the gateway keeps no decision log. */
   decisions(request?: DecisionsRequest, options?: Options): Promise<Decision[]>;
   /**
@@ -250,6 +265,8 @@ export function createClient(
     quota: (options) => getJson<Quota>("/admin/v1/quota", undefined, options),
     previewOverride: (body, options) => request<OverridePreview>("POST", "/admin/v1/overrides/preview", undefined, body, options),
     createOverride: (body, options) => request<Override>("POST", "/admin/v1/overrides", undefined, body, options),
+    patchConfig: (fingerprint, edits, options) => request<ConfigPatch>("POST", "/admin/v1/config/patch", undefined, { fingerprint, edits }, options),
+    writeConfig: (fingerprint, edits, options) => request<ConfigWrite>("POST", "/admin/v1/config/write", undefined, { fingerprint, edits }, options),
     endOverride: async (id, options) => {
       if (!Number.isInteger(id) || id < 0) throw new Error(`refusing to end override ${String(id)}: not an id`);
       await request<unknown>("DELETE", `/admin/v1/overrides/${id.toString()}`, undefined, undefined, options);
@@ -292,15 +309,17 @@ export function createClient(
 
 async function refusal(response: Response): Promise<ApiError> {
   let code: string | null = null;
+  let current: string | null = null;
   let message = `The admin API answered ${response.status.toString()}.`;
   try {
-    const body = (await response.json()) as { error?: { code?: unknown; message?: unknown } };
+    const body = (await response.json()) as { error?: { code?: unknown; message?: unknown; current_fingerprint?: unknown } };
     if (typeof body.error?.code === "string") code = body.error.code;
+    if (typeof body.error?.current_fingerprint === "string") current = body.error.current_fingerprint;
     if (typeof body.error?.message === "string") message = body.error.message;
   } catch {
     // Not the admin API's error shape: the status line above is the message.
   }
   const seconds = Number(response.headers.get("Retry-After"));
   const retryAfterMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
-  return new ApiError(response.status, code, message, retryAfterMs);
+  return new ApiError(response.status, code, message, retryAfterMs, current);
 }

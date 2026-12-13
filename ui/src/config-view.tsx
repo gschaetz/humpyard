@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { AddTarget, DraftPanel, listsOwnTargets, rightsFor, TargetEditor, whyNotEditableTarget, type EditRights } from "./config-edit";
+import { addIntent, type Intent } from "./config-edit-model";
 import type { Client } from "./api/client";
 import { timeText, timeZoneId } from "./chart-data";
 import { parseConfig, serialiseConfig, SOURCE_CHOICES, type ConfigQuery } from "./config-query";
@@ -122,7 +124,7 @@ function matches(t: Target, query: ConfigQuery): boolean {
   return (query.source === "any" || t.source === query.source) && (query.q === "" || t.name.toLowerCase().includes(query.q.toLowerCase()));
 }
 
-function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (patch: Partial<ConfigQuery>) => void }) {
+function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (patch: Partial<ConfigQuery>) => void; edit: Editing | null }) {
   const { targets } = props.model;
   const count = (source: Source) => targets.filter((t) => t.source === source).length;
   const shown = targets.filter((t) => matches(t, props.query));
@@ -149,7 +151,7 @@ function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (pat
         <p class="status">No target matches.</p>
       ) : (
         <table class="overrides-table config-table">
-          <thead><tr><th>Target</th><th>Came from</th><th>Class</th><th>Strengths</th><th>Quality</th><th>Endpoints</th></tr></thead>
+          <thead><tr><th>Target</th><th>Came from</th><th>Class</th><th>Strengths</th><th>Quality</th><th>Endpoints</th>{props.edit !== null && <th>Edit</th>}</tr></thead>
           <tbody>
             {shown.map((t) => (
               <tr key={t.name}>
@@ -163,6 +165,11 @@ function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (pat
                     <span class="kind" key={i}>{e.provider}/{e.model}{e.contextWindow !== null && ` · ${e.contextWindow.toLocaleString("en-US")} ctx`}</span>
                   ))}
                 </td>
+                {props.edit !== null && (
+                  <td data-label="Edit">
+                    {whyNotEditableTarget(t) === null ? <TargetEditor target={t} onAdd={props.edit.add} /> : <span class="muted">{whyNotEditableTarget(t)}</span>}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -192,8 +199,9 @@ function TargetList(props: { names: readonly string[]; byName: ReadonlyMap<strin
   );
 }
 
-function RouteRow(props: { route: Route; byName: ReadonlyMap<string, Target> }) {
+function RouteRow(props: { route: Route; model: ConfigModel; byName: ReadonlyMap<string, Target>; edit: Editing | null }) {
   const { route } = props;
+  const editable = props.edit !== null && listsOwnTargets(route);
   return (
     <details class="config-route">
       <summary>
@@ -203,11 +211,22 @@ function RouteRow(props: { route: Route; byName: ReadonlyMap<string, Target> }) 
         <>
           <p class="muted">No resolved pool is given for this route.{route.targets.length > 0 && " It lists these targets itself:"}</p>
           {route.targets.length > 0 && <TargetList names={route.targets} byName={props.byName} />}
+          {editable && props.edit !== null && (
+            <>
+              <ul class="config-edit-list">
+                {route.targets.map((n) => (
+                  <li key={n}>{n} <button type="button" onClick={() => { props.edit?.add({ kind: "remove_target", route: route.name, target: n }); }} aria-label={`Remove ${n} from route ${route.name}`}>Remove</button></li>
+                ))}
+              </ul>
+              <AddTarget route={route} model={props.model} onAdd={props.edit.add} />
+            </>
+          )}
         </>
       ) : (
         <>
           <p><strong>In the pool ({route.members.length.toString()}):</strong></p>
           <TargetList names={route.members} byName={props.byName} />
+          {props.edit !== null && <p class="muted">This is a pool: its members follow the targets' strengths, so change a target's strengths to change it.</p>}
           {route.leftOut.length === 0 ? (
             <p class="muted">Nothing is left out of the pool.</p>
           ) : (
@@ -222,12 +241,12 @@ function RouteRow(props: { route: Route; byName: ReadonlyMap<string, Target> }) 
   );
 }
 
-function Routes(props: { model: ConfigModel }) {
+function Routes(props: { model: ConfigModel; edit: Editing | null }) {
   const byName = new Map(props.model.targets.map((t) => [t.name, t] as const));
   return (
     <details open class="config-section">
       <summary><h3>Routes ({props.model.routes.length.toString()})</h3></summary>
-      {props.model.routes.map((r) => <RouteRow key={r.name} route={r} byName={byName} />)}
+      {props.model.routes.map((r) => <RouteRow key={r.name} route={r} model={props.model} byName={byName} edit={props.edit} />)}
     </details>
   );
 }
@@ -331,7 +350,9 @@ function Who(props: { model: ConfigModel }) {
  * reads. The API omits every secret and the page shows only the fields `readConfig` names (a provider's key is "set" or "not
  * set", never shown), and every string from the gateway is rendered as text. The target filter is applied here and never sent.
  */
-export function ConfigView(props: { client: Client; onRefused: () => void }) {
+interface Editing { add: (intent: Intent) => void }
+
+export function ConfigView(props: { client: Client; onRefused: () => void; scopes?: readonly string[] }) {
   const [query, change] = useConfigQuery();
   const read = useRefreshed<ConfigModel>(async (signal) => readConfig(await props.client.configuration({ signal })), "config", REFRESH_MS["1m"], props.onRefused);
   const { data, failure } = read;
@@ -339,6 +360,9 @@ export function ConfigView(props: { client: Client; onRefused: () => void }) {
   const first = useRef<string | null>(null);
   const fingerprint = data?.value.loaded.fingerprint ?? null;
   if (first.current === null && fingerprint !== null && fingerprint !== "") first.current = fingerprint;
+  const [draft, setDraft] = useState<Intent[]>([]);
+  const rights: EditRights = rightsFor(props.scopes ?? [], data?.value.loaded.allowConfigWrites ?? null);
+  const editing: Editing | null = rights.edit && (data?.value.loaded.fingerprint ?? "") !== "" ? { add: (intent) => { setDraft((d) => addIntent(d, intent)); } } : null;
   const reloaded = first.current !== null && fingerprint !== null && fingerprint !== "" && fingerprint !== first.current;
 
   return (
@@ -364,8 +388,12 @@ export function ConfigView(props: { client: Client; onRefused: () => void }) {
         <div class={failure === null ? "" : "stale"}>
           <Loaded model={data.value} zone={query.zone} reloadedAt={reloaded ? data.value.loaded.loadedAtMs : null} />
           <Providers model={data.value} />
-          <Targets model={data.value} query={query} onChange={change} />
-          <Routes model={data.value} />
+          {data.value.loaded.fingerprint !== "" && rights.edit && (
+            <DraftPanel client={props.client} model={data.value} rights={rights} draft={draft} setDraft={setDraft} refreshNow={read.refreshNow} onRefused={props.onRefused} />
+          )}
+          {!rights.edit && <p class="muted">Editing the configuration needs a credential with the config scope; this one can only read it.</p>}
+          <Targets model={data.value} query={query} onChange={change} edit={editing} />
+          <Routes model={data.value} edit={editing} />
           <Keys model={data.value} />
           <Who model={data.value} />
           <p class="muted">Read at {clock(data.at)}. This is what the gateway loaded, not the file; compare the fingerprint with the one for your configuration.</p>

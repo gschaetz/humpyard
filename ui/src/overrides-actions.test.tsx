@@ -43,7 +43,7 @@ function spies(over: Partial<Spies> = {}): Spies {
 
 function client(s: Spies): Client {
   const forbidden = () => Promise.reject(new Error("the Overrides view must not read this"));
-  return { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, ...s };
+  return { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, patchConfig: forbidden, writeConfig: forbidden, ...s };
 }
 
 const OPS = ["read", "overrides"];
