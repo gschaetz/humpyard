@@ -170,6 +170,41 @@ describe("the admin API client", () => {
     });
   });
 
+  describe("the configuration edits", () => {
+    const edits = [{ op: "set" as const, path: ["routes", "fast", "targets"], value: ["a", "b"] }];
+
+    it("reviews with a JSON POST to the patch path carrying the fingerprint and the edits", async () => {
+      const patch = { object: "config_patch", changed: true, base_fingerprint: "f1", fingerprint: "f2", edits: 1, diff: "-a\n+b" };
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(respond(200, patch));
+      expect(await createClient(() => "k", fetchImpl).patchConfig("f1", edits)).toEqual(patch);
+      const [url, init] = fetchImpl.mock.calls[0] ?? [];
+      expect(url).toBe("/admin/v1/config/patch");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(init?.body as string)).toEqual({ fingerprint: "f1", edits });
+      const headers = init?.headers as Record<string, string>;
+      expect(headers["Content-Type"]).toBe("application/json");
+      expect(headers.Authorization).toBe("Bearer k");
+    });
+
+    it("applies with a JSON POST to the write path", async () => {
+      const done = { object: "config_write", changed: true, base_fingerprint: "f1", fingerprint: "f2", edits: 1, diff: "d", reloaded: true, reload: "ok" };
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(respond(200, done));
+      expect(await createClient(() => "k", fetchImpl).writeConfig("f1", edits)).toEqual(done);
+      const [url, init] = fetchImpl.mock.calls[0] ?? [];
+      expect(url).toBe("/admin/v1/config/write");
+      expect(JSON.parse(init?.body as string)).toEqual({ fingerprint: "f1", edits });
+    });
+
+    it("carries the gateway's message and, on a stale fingerprint, the current one", async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+        respond(409, { error: { code: "stale_fingerprint", message: "the file changed", current_fingerprint: "f9" } }),
+      );
+      const failure = await createClient(() => "k", fetchImpl).patchConfig("f1", edits).catch((e: unknown) => e);
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(failure).toMatchObject({ status: 409, code: "stale_fingerprint", message: "the file changed", currentFingerprint: "f9" });
+    });
+  });
+
   describe("the override writes", () => {
     const preview = { routes: [{ route: "fast", before: 2, after: 0, removed: ["a", "b"], empty: true }], leaves_empty: ["fast"], note: "n" };
 

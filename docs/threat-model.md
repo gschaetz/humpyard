@@ -255,6 +255,20 @@ route with no target makes that route answer 503 until it ends, so the page is t
 | A preview becomes a way to probe the configuration | It needs `read` and returns only what `GET /admin/v1/config` already gives that credential | `tests/admin_overrides_preview.rs` |
 | An override made by mistake stays | It expires on its own (the gateway's default and maximum) and ending it is one confirming press | `tests/overrides_store.rs` (expiry), `ui/src/overrides-actions.test.tsx` |
 
+### B15: editing the configuration from the admin page (`add-ui-config-edit`)
+
+The Config view can draft and review edits (a route's targets, a target's strengths and quality, removing a target) for a credential with the
+`config` scope, and apply them where the gateway allows writes and the credential holds `config_write` (ADR 0042). The page adds no new
+authority: it is a client of `POST /admin/v1/config/patch` and `/write`, which already enforce scope, allowlist, fingerprint and the reload check.
+
+| Threat | Mitigation | Enforced by |
+|---|---|---|
+| A read-only credential changes the configuration | The page offers no control without `config` and no Apply without `config_write` and `allow_config_writes`; the gateway refuses each regardless | `ui/src/config-edit.test.tsx`, the admin scope tests |
+| An edit lands on a configuration the reader did not see | Review and apply send the fingerprint the page read; a stale answer or a changed fingerprint sets the review aside and the page never retries | `ui/src/config-edit.test.tsx` |
+| A secret appears in the diff | The gateway masks key hashes, credential hashes and header values; the page shows the diff as text | the patch endpoint's tests, `ui/src/config-edit.test.tsx` |
+| A cross-site page makes the browser patch or write | The proxy's origin and JSON rules; the credential is a bearer header in memory | `tests/ui.rs` |
+| **Gap, stated:** a pool route's resulting members are not in the diff | The diff is the file's change; a pool that would resolve to nothing is refused by the reload check, and the page says a pool's members follow strengths | `ui/src/config-edit.test.tsx` |
+
 ## Gaps, in the order I would close them
 
 1. **Report channel.** A security policy and private reporting ([SECURITY.md](https://github.com/gschaetz/humpyard/blob/main/SECURITY.md)). Done with this page.

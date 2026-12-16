@@ -195,6 +195,18 @@ details > summary { cursor: pointer; padding: 0.4rem 0; }
 .config-loaded { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0; }
 .config-loaded dt { color: var(--muted); }
 .config-loaded dd { margin: 0; overflow-wrap: anywhere; }
+.config-draft { margin: 0.75rem 0; padding: 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
+.config-draft h3 { margin: 0 0 0.5rem; }
+.config-draft ul { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
+.config-draft li { overflow-wrap: anywhere; padding: 0.15rem 0; }
+.config-edit-row { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin: 0.4rem 0; }
+.config-edit-row label { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: center; }
+.config-edit-row input[type="text"], .config-edit-row select { max-width: 100%; min-width: 0; padding: 0.3rem 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; }
+.config-diff { max-width: 100%; overflow-x: auto; margin: 0.5rem 0; padding: 0.5rem; border: 1px solid var(--line); border-radius: 6px; font-size: 0.85rem; white-space: pre; }
+.config-target-edit > summary { cursor: pointer; }
+.config-table td { overflow-wrap: anywhere; }
+.config-edit-list { list-style: none; padding: 0; }
+.config-edit-list li { padding: 0.15rem 0; overflow-wrap: anywhere; }
 .config-route { margin: 0.25rem 0; }
 .config-route > summary { cursor: pointer; }
 .config-route ul { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }

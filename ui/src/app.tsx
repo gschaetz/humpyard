@@ -175,7 +175,7 @@ export function App(props: { client?: Client; local?: LocalClient }) {
             ) : view === "overrides" ? (
               <OverridesView client={client} onRefused={refused} scopes={phase.principal.scopes} />
             ) : view === "config" ? (
-              <ConfigView client={client} onRefused={refused} />
+              <ConfigView client={client} onRefused={refused} scopes={phase.principal.scopes} />
             ) : phase.up === null ? (
               <QueryView client={client} onRefused={refused} />
             ) : (

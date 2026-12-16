@@ -699,3 +699,10 @@ the preview's own cost. That cost is a loop over the configured routes and their
 39 targets and 17 routes of the live gateway it is far below anything a person making an override would notice. The laptop numbers are not the CI
 runner's (the runs on the runner are recorded in CI). The rises are negative here because the unloaded half happened to be the slower one; the
 test judges a rise against the allowance, and neither half rose.
+
+## Run 22: editing the configuration from the page (2026-12-13)
+
+Why: the Config view's edits (`add-ui-config-edit`) call `POST /admin/v1/config/patch` and, where the gateway allows writes, `/config/write`, both of
+which already exist. They are sent only when the reader presses Review or Apply, never on a timer, and the change is entirely in the page
+(`ui/`): no code under `src/`, no new load class, no change to the request path. `scripts/select-checks.py` names no check for this change and the
+isolation tests were not re-run. Nothing was measured, because there is nothing new to measure.
