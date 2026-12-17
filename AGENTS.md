@@ -66,6 +66,10 @@ keep the old `x-conductor-*` header names as history; living specs and code use 
 - Switchyard crates (`switchyard-libsy`, `-protocol`, `-translation`, ...) are on crates.io, Apache-2.0.
   Findings on their real API are in docs/background.md; the original chat's code sketches were
   illustrative and wrong in places (e.g. no budget/telemetry input, targets are model ids not tags).
+- Run one `cargo test` at a time. The `up_*` tests pick ports in a window chosen by the process id, and two test runs at
+  once collide: three at once failed about 8% of the time with "address already in use" on a port the harness had handed
+  out. A single run never failed in more than a hundred tries, with every CPU busy. Wider windows and claim files per
+  port did not help (2026-12-16), so the cause is not fully understood; do not start a second run while one is going.
 - Disk use: every integration test file is its own debug executable (about 57 MB), and a new feature set or a
   dependency or compiler change leaves a new hashed copy of each beside the old ones, which Cargo never removes.
   `target/` grows by tens of gigabytes in a day of work (it reached 239 GB once and filled the disk). So run
