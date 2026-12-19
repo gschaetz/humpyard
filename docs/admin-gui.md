@@ -295,6 +295,12 @@ unified diff, or its refusal in its own words (an edit that does not fit the fil
 target). The diff masks key hashes, credential hashes and header values. Changing the draft, or the gateway's fingerprint changing, sets the
 review aside; a stale fingerprint says so, reads the configuration again and keeps the draft.
 
+A choice is also shown where it was made, so the draft panel is not the only place to look. In a route's list a target that will be removed is
+struck through and labelled "will be removed", one that will be added is listed after the others as "will be added", and each has an **Undo**
+button. Undo only edits the draft in the page and sends nothing. A target's **Edit** summary counts its pending changes ("Edit alpha, 2
+pending"), lists them in words with Undo, and a target to be removed from the file is labelled in its row. A line under the section heading
+(a polite live region, so a screen reader announces it) names the last choice and how many changes the draft holds.
+
 **Apply** appears only for a current review of a draft that changes the file, when the gateway reports `allow_config_writes` **and** the
 credential holds `config_write`. It needs one tick (the file will be replaced and the gateway will reload), sends one
 `POST /admin/v1/config/write` with the reviewed edits and fingerprint, and shows whether the reload took effect in the gateway's words. In any

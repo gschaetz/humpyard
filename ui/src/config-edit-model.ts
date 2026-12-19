@@ -101,3 +101,24 @@ export function toEdits(draft: readonly Intent[], model: ConfigModel): ConfigEdi
   for (const name of removed) edits.push({ op: "remove_table", path: ["targets", name] });
   return edits;
 }
+
+/** The draft's lines about one route's list: the targets it will lose and the ones it will gain, each with the line that says so. */
+export function pendingForRoute(draft: readonly Intent[], route: string): { removed: Map<string, Intent>; added: Map<string, Intent> } {
+  const removed = new Map<string, Intent>();
+  const added = new Map<string, Intent>();
+  for (const d of draft) {
+    if (d.kind === "remove_target" && d.route === route) removed.set(d.target, d);
+    if (d.kind === "add_target" && d.route === route) added.set(d.target, d);
+  }
+  return { removed, added };
+}
+
+/** The draft's lines about one target itself: its strengths, quality and removal from the file. */
+export function pendingForTarget(draft: readonly Intent[], target: string): Intent[] {
+  return draft.filter((d) => (d.kind === "strengths" || d.kind === "quality" || d.kind === "remove_definition") && d.target === target);
+}
+
+/** The draft without that line. */
+export function dropIntent(draft: readonly Intent[], intent: Intent): Intent[] {
+  return draft.filter((d) => d !== intent);
+}

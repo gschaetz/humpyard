@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addIntent, describe as words, parseQuality, parseStrengths, toEdits, type Intent } from "./config-edit-model";
+import { addIntent, describe as words, dropIntent, parseQuality, parseStrengths, pendingForRoute, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
 import { readConfig } from "./config-model";
 
 const model = readConfig({
@@ -82,5 +82,23 @@ describe("the edits for a draft", () => {
   it("removes a target last, and drops that target's own setting edits", () => {
     const edits = toEdits([{ kind: "remove_definition", target: "a" }, { kind: "quality", target: "a", quality: 0.2 }, { kind: "quality", target: "b", quality: 0.3 }], model);
     expect(edits).toEqual([{ op: "set", path: ["targets", "b", "quality"], value: 0.3 }, { op: "remove_table", path: ["targets", "a"] }]);
+  });
+});
+
+describe("the draft's lines for a route or a target", () => {
+  const rm: Intent = { kind: "remove_target", route: "fast", target: "alpha" };
+  const add: Intent = { kind: "add_target", route: "fast", target: "gamma" };
+  const q: Intent = { kind: "quality", target: "alpha", quality: 0.9 };
+  const other: Intent = { kind: "remove_target", route: "slow", target: "alpha" };
+  it("finds a route's removals and additions and not another route's", () => {
+    const r = pendingForRoute([rm, add, other], "fast");
+    expect([...r.removed.keys()]).toEqual(["alpha"]);
+    expect([...r.added.keys()]).toEqual(["gamma"]);
+  });
+  it("finds a target's own settings and not its route lines", () => {
+    expect(pendingForTarget([rm, q], "alpha")).toEqual([q]);
+  });
+  it("drops only that line", () => {
+    expect(dropIntent([rm, add, q], add)).toEqual([rm, q]);
   });
 });

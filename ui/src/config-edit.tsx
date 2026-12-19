@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { ApiError, type Client, type ConfigPatch, type ConfigWrite } from "./api/client";
 import type { ConfigModel, Route, Target } from "./config-model";
-import { describe, MAX_EDITS, parseQuality, parseStrengths, toEdits, type Intent } from "./config-edit-model";
+import { describe, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
 
 /** What the page may do with the configuration, from the scopes of the credential signed in and what the gateway loaded. */
 export interface EditRights {
@@ -56,8 +56,9 @@ export function AddTarget(props: { route: Route; model: ConfigModel; onAdd: (i: 
 }
 
 /** The edit controls of one target that is in the file: strengths, quality, and removing it. */
-export function TargetEditor(props: { target: Target; onAdd: (i: Intent) => void }) {
+export function TargetEditor(props: { target: Target; draft: readonly Intent[]; onAdd: (i: Intent) => void; onDrop: (i: Intent) => void }) {
   const t = props.target;
+  const pending = pendingForTarget(props.draft, t.name);
   const [strengths, setStrengths] = useState(t.strengths.join(", "));
   const [quality, setQuality] = useState(t.quality === null ? "" : t.quality.toString());
   const [problem, setProblem] = useState<string | null>(null);
@@ -75,7 +76,14 @@ export function TargetEditor(props: { target: Target; onAdd: (i: Intent) => void
   };
   return (
     <details class="config-target-edit">
-      <summary>Edit {t.name}</summary>
+      <summary>Edit {t.name}{pending.length > 0 && `, ${pending.length.toString()} pending`}</summary>
+      {pending.length > 0 && (
+        <ul class="config-pending">
+          {pending.map((i) => (
+            <li key={describe(i)}>Pending: {describe(i)} <button type="button" onClick={() => { props.onDrop(i); }} aria-label={`Undo: ${describe(i)}`}>Undo</button></li>
+          ))}
+        </ul>
+      )}
       <p class="config-edit-row">
         <label>Strengths of {t.name} <input type="text" value={strengths} maxLength={300} onInput={(e) => { setStrengths(e.currentTarget.value); }} onChange={(e) => { setStrengths(e.currentTarget.value); }} /></label>
         <button type="button" onClick={setS}>Set strengths</button>
