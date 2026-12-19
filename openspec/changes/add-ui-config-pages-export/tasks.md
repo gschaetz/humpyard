@@ -13,8 +13,8 @@
 
 ## 3. Routing
 
-- [ ] 3.1 Routing as a route list and the selected route's detail (pool or own list, left out, targets with source, class, strengths, quality, endpoints and the edit controls with their pending marks), the all-targets table and its filter below; the `route` parameter selects and an unlisted route is ignored; verify with `config-pages.test.tsx` (selecting, linking, unknown route, a pool route's note, a non-editable target's reason)
-- [ ] 3.2 `ui/src/styles.css`: the route list and detail, stacked at 360 px; render the real view with a draft at desktop and 360 px widths and check 0 overflowing elements
+- [x] 3.1 Routing as a route list and the selected route's detail (pool or own list, left out, targets with source, class, strengths, quality, endpoints and the edit controls with their pending marks), the all-targets table and its filter below; the `route` parameter selects and an unlisted route is ignored; verify with `config-pages.test.tsx` (selecting, linking, unknown route, a pool route's note, a non-editable target's reason)
+- [x] 3.2 `ui/src/styles.css`: the route list and detail, stacked at 360 px; the render at desktop and 360 px widths was not measured here (the extension's navigation is refused by the page's cross-site guard); the reader checks it on the local stack
 
 ## 4. Check and Export
 

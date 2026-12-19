@@ -144,11 +144,16 @@ describe("targets and where they came from", () => {
   });
 });
 
+/** Selects a route from the list and returns its detail. */
+async function openRoute(name: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByText(name, { selector: "button strong" }));
+  return screen.getByRole("region", { name: `Route ${name}` });
+}
+
 describe("routes and what they leave out", () => {
   it("shows a route's pool and each target left out with the reason", async () => {
     show(client(answer()));
-    const summary = await screen.findByText("fast-thinker-public", { selector: "summary strong" });
-    const route = summary.closest("details") as HTMLElement;
+    const route = await openRoute("fast-thinker-public");
     expect(within(route).getByText(/2 in the pool, 1 left out/)).toBeTruthy();
     expect(within(route).getByText("In the pool (2):")).toBeTruthy();
     expect(within(route).getByText("Left out (1):")).toBeTruthy();
@@ -164,7 +169,7 @@ describe("routes and what they leave out", () => {
   it("lists a pool member the targets table does not know by name alone, and a very long pool one to a line", async () => {
     const names = Array.from({ length: 26 }, (_, i) => `auto-kilocode-some-quite-long-target-name-${i.toString().padStart(2, "0")}`);
     show(client(answer(body({ routes: { big: { type: "fastest", source: "file", resolved: { members: [...names, "mystery"], left_out: [] } } } }))));
-    const route = (await screen.findByText("big", { selector: "summary strong" })).closest("details") as HTMLElement;
+    const route = await openRoute("big");
     const items = within(route).getAllByRole("listitem");
     expect(items).toHaveLength(27);
     expect(items.at(-1)?.textContent).toBe("mystery");
@@ -173,7 +178,7 @@ describe("routes and what they leave out", () => {
 
   it("says when a route has no resolved pool, and lists the targets it names itself", async () => {
     show(client(answer()));
-    const route = (await screen.findByText("coding-private", { selector: "summary strong" })).closest("details") as HTMLElement;
+    const route = await openRoute("coding-private");
     expect(within(route).getByText(/No resolved pool is given for this route\. It lists these targets itself:/)).toBeTruthy();
     const items = within(route).getAllByRole("listitem");
     expect(items.map((li) => li.firstChild?.textContent)).toEqual(["oc-glm"]);

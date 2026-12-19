@@ -270,7 +270,7 @@ only for the visit, so a reload shows it as it starts. Choosing an item sets the
 
 The view has four pages, chosen from the navigation and kept in the address (`#view=config&page=routing`, and the other values
 `overview`, `providers` and `access`; any other value opens the Overview). **Overview** has what was loaded and warnings: a provider that targets
-use and that has no key set, and a route whose pool is empty. **Routing** has the targets and the routes, and the edit controls. **Providers**
+use and that has no key set, and a route whose pool is empty. **Routing** lists the routes and shows the one selected beside the list (its pool or its own list of targets, what it leaves out, and the edit controls); the route is kept in the address (`&route=fast`), and a name the gateway did not list selects nothing. The targets table below narrows to the selected route's targets, with a box to show every target, and keeps its filter by name and source. **Providers**
 lists each provider with the targets that use it. **Access** has keys, profiles, actors and admin credentials. Changing page reads nothing again
 and keeps the draft.
 
