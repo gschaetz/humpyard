@@ -18,8 +18,8 @@
 
 ## 4. Check and Export
 
-- [ ] 4.1 `ui/src/config-export.ts`: the typed edits as TOML text (quoted keys, escaped strings, deletions as comments, a header comment with the fingerprint); verify with `config-export.test.ts` (each edit kind, a route's whole list, hostile names with quotes, newlines, brackets and unicode line separators, round trip through a TOML parser in the test where one is available)
-- [ ] 4.2 `ui/src/config-edit.tsx`: the draft bar on every page with Check and Discard, Check replacing Review (no diff, "this loads" or the gateway's words, stale fingerprint re-read, a changed draft or fingerprint discards the check), Export offered only for a current check with Copy (failure said) and Download (fixed name, `text/plain`), Apply and the write call removed; verify with `config-edit.test.tsx` (each spec scenario, no `writeConfig` call in any flow, Export absent without a current check)
+- [x] 4.1 `ui/src/config-export.ts`: the typed edits as TOML text (quoted keys, escaped strings, deletions as comments, a header comment with the fingerprint); verify with `config-export.test.ts` (each edit kind, a route's whole list, hostile names with quotes, newlines, brackets and unicode line separators, checked line by line against a strict grammar in the test, since no TOML parser is a dependency)
+- [x] 4.2 `ui/src/config-edit.tsx`: the draft bar on every page with Check and Discard, Check replacing Review (no diff, "this loads" or the gateway's words, stale fingerprint re-read, a changed draft or fingerprint discards the check), Export offered only for a current check with Copy (failure said) and Download (fixed name, `text/plain`), Apply and the write call removed; verify with `config-edit.test.tsx` (each spec scenario, no `writeConfig` call in any flow, Export absent without a current check)
 
 ## 5. Documentation and checks
 

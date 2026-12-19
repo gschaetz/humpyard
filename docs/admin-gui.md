@@ -275,7 +275,7 @@ lists each provider with the targets that use it. **Access** has keys, profiles,
 and keeps the draft.
 
 `#view=config` shows what the running gateway loaded, from `GET /admin/v1/config` with the `read` scope the page already holds. With a
-credential that also holds the `config` scope it can draft, review and, where the gateway allows, apply a few edits to the configuration file
+credential that also holds the `config` scope it can draft a few edits to the configuration, check that they load and export them as TOML
 ([below](#editing-the-configuration-from-the-page)); with `read` alone it only reads. The API omits every secret and the page shows only the fields it reads, so a provider's API key is
 "set" or "not set" and never shown, and extra headers are shown by name only.
 
@@ -287,7 +287,7 @@ credential that also holds the `config` scope it can draft, review and, where th
 - **Targets:** class, strengths, quality and endpoints, and **where each came from**: the file, discovery (generated), or **removed by an
   override** (an override is taking it out right now; the word links to the Overrides view). It counts the targets per source, and filters by
   name (a substring) and by source; both are in the address (`q`, `source`) and applied in the page, never sent to the gateway.
-- **Routes:** each route's type and source. Opening one shows its **resolved pool**, one target to a line in columns with the provider and model each goes to, and the targets **left out, each with the reason** the
+- **Routes:** each route's type and source. Selecting one (a list on the Routing page) shows its **resolved pool**, one target to a line in columns with the provider and model each goes to, and the targets **left out, each with the reason** the
   gateway gives, which is where to look when a target you expect is not getting traffic from a route. A route with no resolved pool lists the
   targets it names itself.
 - **Keys, profiles, actors and admin credentials:** each key's routes, budget behaviour and limits, rate and concurrency, profile, actor, owner
@@ -305,10 +305,10 @@ routing edits, and only for what the configuration *file* holds:
 
 A target discovery added, a target an override is removing, and a pool route (whose members follow the targets' strengths) show no control and say
 why. Providers, keys, profiles, budgets and the rest stay read-only here. Each choice becomes a line in the draft, in words; nothing is sent until
-you press **Review**, which sends the edits and the fingerprint the page read to `POST /admin/v1/config/patch` and shows the gateway's own
-unified diff, or its refusal in its own words (an edit that does not fit the file, a file that would not load, for example a route left with no
-target). The diff masks key hashes, credential hashes and header values. Changing the draft, or the gateway's fingerprint changing, sets the
-review aside; a stale fingerprint says so, reads the configuration again and keeps the draft.
+you press **Check**, which sends the edits and the fingerprint the page read to `POST /admin/v1/config/patch` and says whether the result loads, or
+shows the gateway's refusal in its own words (an edit that does not fit the file, a file that would not load, for example a route left with no
+target). It shows no diff. Changing the draft, or the gateway's fingerprint changing, sets the check aside; a stale fingerprint says so, reads
+the configuration again and keeps the draft. On pages other than Routing the draft is a bar with its count, Check and Discard; the lines are on Routing.
 
 A choice is also shown where it was made, so the draft panel is not the only place to look. In a route's list a target that will be removed is
 struck through and labelled "will be removed", one that will be added is listed after the others as "will be added", and each has an **Undo**
@@ -316,14 +316,15 @@ button. Undo only edits the draft in the page and sends nothing. A target's **Ed
 pending"), lists them in words with Undo, and a target to be removed from the file is labelled in its row. A line under the section heading
 (a polite live region, so a screen reader announces it) names the last choice and how many changes the draft holds.
 
-**Apply** appears only for a current review of a draft that changes the file, when the gateway reports `allow_config_writes` **and** the
-credential holds `config_write`. It needs one tick (the file will be replaced and the gateway will reload), sends one
-`POST /admin/v1/config/write` with the reviewed edits and fingerprint, and shows whether the reload took effect in the gateway's words. In any
-other case the page says why it cannot apply and the diff is what to change in the file or the pipeline that renders it. On a deployment
-that renders the file read-only (for example a ConfigMap) that is the normal outcome: review here, change it where the file is made. No new
-credential is needed to review: `read` and `config` are enough.
+**Export** appears for a current check of a draft that changes the file: the changes as TOML, one block per section (a route's whole `targets` list,
+a target's `strengths` and `quality`) and a comment for each key or section to delete, with **Copy** and **Download** (`humpyard-config-changes.toml`).
+It is the change to make in your configuration source, the file or whatever renders it; the gateway's own file is not changed, and the page never
+calls `POST /admin/v1/config/write` (the endpoint, its `config_write` scope and `allow_config_writes` stay for other callers). Section names are
+always quoted keys and every name and value is an escaped string or a number, so a name cannot add a key or a section when the text is pasted.
+`read` and `config` are enough; on a deployment whose file is a read-only ConfigMap this is how a change is made: check and export here, change it
+where the file is made.
 
-The sections other than Loaded, Targets and Routes start closed. It refreshes once a minute while the page is visible, under the same rules as
+Each section of a page is open. It refreshes once a minute while the page is visible, under the same rules as
 the other views, takes its times in the zone chosen (`zone=utc` in the address), and fits a phone width. A response of an unexpected shape, or
 from an older gateway that lacks a field, shows a dash for what is missing and never breaks the page.
 
@@ -516,12 +517,12 @@ The threat model of `add-ui-config-edit` was checked against what was built; eac
 
 | Threat | Mitigation | Test |
 |---|---|---|
-| A read-only credential changes the configuration | the controls need `config`; Apply needs `config_write` and the gateway's opt-in; the gateway checks each again | `config-edit.test.tsx` (`who sees the edit controls`, `apply`) |
-| Apply is sent where writes are off | the page calls write only when `allow_config_writes` and `config_write` both hold, once per press | `config-edit.test.tsx` (`is not offered, and no write is ever sent`) |
-| An edit is applied against a configuration the reader did not see | review sends the viewed fingerprint; a stale answer or a changed fingerprint sets the review aside | `config-edit.test.tsx` (`on a stale fingerprint`, `when a refresh shows another fingerprint`) |
-| The diff leaks a secret | the gateway masks them; the page shows the diff as text and reads nothing else | `config-edit.test.tsx` (`as text`), `tests/config_patch.rs` |
+| A read-only credential changes the configuration | the controls need `config`; the page never writes; the gateway checks the scope again | `config-edit.test.tsx` (`who sees the edit controls`, `export`) |
+| The page writes the gateway's file | the page has no call to the write endpoint; Export only shows text | `config-edit.test.tsx` (`never writes`) |
+| An edit is checked or exported against a configuration the reader did not see | check sends the viewed fingerprint; a stale answer or a changed fingerprint sets the check aside and Export is not offered | `config-edit.test.tsx` (`on a stale fingerprint`, `when a refresh shows another fingerprint`) |
+| An exported name breaks out of its string and adds a key or section when pasted | quoted section keys and escaped strings | `config-export.test.ts`, `config-edit.test.tsx` (`writes a hostile name`) |
 | A name or message is rendered as markup | every string is a text node | `config-edit.test.tsx` |
-| A mistaken edit breaks routing | review shows the diff; the gateway refuses a file that would not load; apply reports the reload's outcome | `config-edit.test.tsx` (`shows a refusal`, `did not take effect`) |
+| A mistaken edit breaks routing | Check reports the gateway's refusal of a file that would not load, and Export is offered only for a check that passed | `config-edit.test.tsx` (`shows a refusal`) |
 
 ### The Overrides view
 

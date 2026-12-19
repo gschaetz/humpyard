@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type Client, type ConfigPatch, type ConfigWrite } from "./api/client";
+import { ApiError, type Client, type ConfigPatch } from "./api/client";
+import { go } from "./views";
 import { ConfigView } from "./config-view";
 
 function body(over: Record<string, unknown> = {}, writes = false): Record<string, unknown> {
@@ -25,7 +26,6 @@ function body(over: Record<string, unknown> = {}, writes = false): Record<string
 }
 
 const patch = (over: Partial<ConfigPatch> = {}): ConfigPatch => ({ object: "config_patch", changed: true, base_fingerprint: "fp1", fingerprint: "fp2", edits: 1, diff: "--- a\n+++ b\n-targets = [\"alpha\", \"beta\"]\n+targets = [\"alpha\", \"beta\", \"gamma\"]", ...over });
-const written = (over: Partial<ConfigWrite> = {}): ConfigWrite => ({ object: "config_write", changed: true, base_fingerprint: "fp1", fingerprint: "fp2", edits: 1, diff: "d", reloaded: true, reload: "reloaded 1 route", ...over });
 
 interface Spies {
   configuration: ReturnType<typeof vi.fn<Client["configuration"]>>;
@@ -36,7 +36,7 @@ function spies(config: unknown = body(), over: Partial<Spies> = {}): Spies {
   return {
     configuration: vi.fn<Client["configuration"]>().mockResolvedValue(config),
     patchConfig: vi.fn<Client["patchConfig"]>().mockResolvedValue(patch()),
-    writeConfig: vi.fn<Client["writeConfig"]>().mockResolvedValue(written()),
+    writeConfig: vi.fn<Client["writeConfig"]>(),
     ...over,
   };
 }
@@ -200,46 +200,51 @@ describe("a choice is visible where it was made", () => {
   });
 });
 
-describe("review", () => {
-  it("sends the draft's edits with the fingerprint the page read, once, and shows the gateway's diff as text", async () => {
+describe("check", () => {
+  const check = () => fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
+
+  it("sends the draft's edits with the fingerprint the page read, once, says it loads, shows no diff and writes nothing", async () => {
     const s = spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockResolvedValue(patch({ diff: "-a <b>x</b>\n+c" })) });
-    show(s);
+    show(s, ["read", "config", "config_write"]);
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Review" }));
-    await screen.findByText(/The gateway checked this/);
+    check();
+    await screen.findByText(/the result loads/);
     expect(s.patchConfig).toHaveBeenCalledTimes(1);
     expect(s.patchConfig.mock.calls[0]?.[0]).toBe("fp1");
     expect(s.patchConfig.mock.calls[0]?.[1]).toEqual([{ op: "set", path: ["routes", "fast", "targets"], value: ["alpha", "beta", "gamma"] }]);
-    expect(draftPanel().querySelector("pre")?.textContent).toBe("-a <b>x</b>\n+c");
-    expect(draftPanel().querySelector("pre b")).toBeNull();
+    expect(draftPanel().textContent).not.toContain("<b>x</b>");
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
     expect(s.writeConfig).not.toHaveBeenCalled();
   });
 
-  it("shows a refusal in the gateway's words, with no diff and no Apply", async () => {
+  it("shows a refusal in the gateway's words, with no export", async () => {
     const refuse = vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(422, "config_rejected", "route fast has no target"));
-    show(spies(body(), { patchConfig: refuse }), ["read", "config", "config_write"]);
+    show(spies(body(), { patchConfig: refuse }));
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Review" }));
+    check();
     expect((await screen.findByRole("alert")).textContent).toBe("route fast has no target");
     expect(draftPanel().querySelector("pre")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
   });
 
-  it("says a draft that changes nothing changes nothing", async () => {
+  it("says a draft that changes nothing changes nothing, with no export", async () => {
     show(spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockResolvedValue(patch({ changed: false, diff: "", fingerprint: "fp1" })) }));
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Review" }));
+    check();
     expect(await screen.findByText("This draft changes nothing in the file.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
   });
 
-  it("sets a review aside when the draft changes, and offers it again only after another review", async () => {
+  it("sets a check aside when the draft changes, and offers the export again only after another check", async () => {
     show(spies());
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Review" }));
-    await screen.findByText(/The gateway checked this/);
+    check();
+    await screen.findByText(/the result loads/);
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Quality of alpha"), { target: { value: "0.9" } });
     fireEvent.click(alphaEdit().getByRole("button", { name: "Set quality" }));
-    expect(screen.queryByText(/The gateway checked this/)).toBeNull();
+    expect(screen.queryByText(/the result loads/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
     expect(screen.getByText(/so it was set aside/)).toBeTruthy();
   });
 
@@ -248,85 +253,98 @@ describe("review", () => {
     const s = spies(body(), { patchConfig: stale });
     show(s);
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Review" }));
+    check();
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/the file changed/);
     expect(alert.textContent).toMatch(/fp9/);
     await waitFor(() => { expect(s.configuration).toHaveBeenCalledTimes(2); });
     expect(within(draftPanel()).getByText(/Add gamma to route fast/)).toBeTruthy();
-    expect(screen.queryByText(/The gateway checked this/)).toBeNull();
+    expect(screen.queryByText(/the result loads/)).toBeNull();
   });
 
-  it("sets a review aside when a refresh shows another fingerprint", async () => {
+  it("sets a check aside when a refresh shows another fingerprint", async () => {
     const reads = [body(), body({ config: { fingerprint: "fp5", loaded_at_ms: 1 } })];
     const s = spies(body(), { configuration: vi.fn<Client["configuration"]>().mockImplementation(() => Promise.resolve(reads.shift() ?? body())) });
     show(s);
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Review" }));
-    await screen.findByText(/The gateway checked this/);
+    check();
+    await screen.findByText(/the result loads/);
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => { expect(screen.queryByText(/The gateway checked this/)).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByText(/the result loads/)).toBeNull(); });
     expect(screen.getByText(/so it was set aside/)).toBeTruthy();
   });
 });
 
-describe("apply", () => {
-  const reviewed = async (s: Spies, scopes: readonly string[]) => {
+describe("export", () => {
+  const checked = async (s: Spies = spies(body({}, true)), scopes: readonly string[] = ["read", "config", "config_write"]) => {
     show(s, scopes);
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Review" }));
-    await screen.findByText(/The gateway checked this/);
+    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
+    await screen.findByText(/the result loads/);
+    return s;
   };
 
-  it("is not offered, and no write is ever sent, when the gateway does not allow writes", async () => {
-    const s = spies(body({}, false));
-    await reviewed(s, ["read", "config", "config_write"]);
+  it("gives the change as TOML for the reader's own configuration, says the gateway's file is unchanged, and never writes", async () => {
+    const s = await checked();
+    const pre = draftPanel().querySelector("pre")?.textContent ?? "";
+    expect(pre).toContain('[routes."fast"]\ntargets = ["alpha", "beta", "gamma"]');
+    expect(pre).toContain("fingerprint fp1");
+    expect(within(draftPanel()).getByText(/The gateway's own file has not been changed/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
-    expect(screen.getByText(/does not allow the configuration file to be written from the page/)).toBeTruthy();
     expect(s.writeConfig).not.toHaveBeenCalled();
   });
 
-  it("is not offered to a credential without config_write, and says so", async () => {
-    const s = spies(body({}, true));
-    await reviewed(s, ["read", "config"]);
-    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
-    expect(screen.getByText(/needs a credential with the config_write scope/)).toBeTruthy();
-    expect(s.writeConfig).not.toHaveBeenCalled();
+  it("copies the text, and says so when the browser will not", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await checked();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("Copied.")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(draftPanel().querySelector("pre")?.textContent);
+    writeText.mockRejectedValue(new Error("denied"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText(/would not copy it; select the text/)).toBeTruthy();
   });
 
-  it("needs the tick, then sends one write with the reviewed edits and fingerprint and says how the reload went", async () => {
-    const reads = [body({}, true), body({ config: { fingerprint: "fp2", loaded_at_ms: 2 } }, true)];
-    const s = spies(body({}, true), { configuration: vi.fn<Client["configuration"]>().mockImplementation(() => Promise.resolve(reads.shift() ?? body({ config: { fingerprint: "fp2", loaded_at_ms: 2 } }, true))) });
-    await reviewed(s, ["read", "config", "config_write"]);
-    const apply = screen.getByRole<HTMLButtonElement>("button", { name: "Apply" });
-    expect(apply.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText(/The file will be replaced and the gateway will reload/));
-    expect(apply.disabled).toBe(false);
-    fireEvent.click(apply);
-    await screen.findByText("Written and reloaded. reloaded 1 route");
-    expect(s.writeConfig).toHaveBeenCalledTimes(1);
-    expect(s.writeConfig.mock.calls[0]?.[0]).toBe("fp1");
-    expect(s.writeConfig.mock.calls[0]?.[1]).toEqual([{ op: "set", path: ["routes", "fast", "targets"], value: ["alpha", "beta", "gamma"] }]);
-    await waitFor(() => { expect(s.configuration).toHaveBeenCalledTimes(2); });
-    expect(within(draftPanel()).getByText(/Nothing is drafted/)).toBeTruthy();
+  it("downloads a text file under a fixed name", async () => {
+    const blobs: Blob[] = [];
+    Object.defineProperty(URL, "createObjectURL", { value: (b: Blob) => { blobs.push(b); return "blob:x"; }, configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: () => undefined, configurable: true });
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+    await checked();
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(names).toEqual(["humpyard-config-changes.toml"]);
+    expect(blobs[0]?.type).toBe("text/plain");
+    click.mockRestore();
   });
 
-  it("says when the write happened but the reload did not take effect", async () => {
-    const s = spies(body({}, true), { writeConfig: vi.fn<Client["writeConfig"]>().mockResolvedValue(written({ reloaded: false, reload: "reload refused: bad file" })) });
-    await reviewed(s, ["read", "config", "config_write"]);
-    fireEvent.click(screen.getByLabelText(/The file will be replaced/));
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect(await screen.findByText(/did not take effect: reload refused: bad file/)).toBeTruthy();
+  it("writes a hostile name as an escaped string and shows it as text", async () => {
+    const evil = 'x"] [y';
+    const cfg = body({ routes: { [evil]: { type: "fallback", source: "file", targets: ["alpha", "beta"] } } });
+    show(spies(cfg));
+    await ready();
+    fireEvent.click(screen.getByText(evil, { selector: "button strong" }));
+    fireEvent.click(screen.getByRole("button", { name: `Remove alpha from route ${evil}` }));
+    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
+    await screen.findByText(/the result loads/);
+    const pre = draftPanel().querySelector("pre")?.textContent ?? "";
+    expect(pre).toContain('[routes."x\\"] [y"]');
+    expect(pre.split("\n").filter((l) => l.startsWith("["))).toHaveLength(1);
+    expect(document.querySelector("img")).toBeNull();
   });
+});
 
-  it("shows a refusal in the gateway's words, says nothing was written and drops the review", async () => {
-    const refuse = vi.fn<Client["writeConfig"]>().mockRejectedValue(new ApiError(409, "config_file_read_only", "the file cannot be replaced; it is unchanged"));
-    const s = spies(body({}, true), { writeConfig: refuse });
-    await reviewed(s, ["read", "config", "config_write"]);
-    fireEvent.click(screen.getByLabelText(/The file will be replaced/));
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("the file cannot be replaced; it is unchanged");
-    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+describe("the draft on another page", () => {
+  it("is a bar with the count and the buttons, without the lines", async () => {
+    show(spies());
+    await draftAddGamma();
+    void act(() => { go("view=config&page=providers"); });
+    const bar = within(draftPanel());
+    expect(bar.getByText(/1 change in the draft; the lines are on the Routing page/)).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Check" })).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Discard the draft" })).toBeTruthy();
+    expect(bar.queryByRole("button", { name: "Drop" })).toBeNull();
   });
 });
 
@@ -336,7 +354,7 @@ describe("a credential the gateway no longer accepts", () => {
     const s = spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(401, null, "no")) });
     show(s, ["read", "config"], onRefused);
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Review" }));
+    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
     await waitFor(() => { expect(onRefused).toHaveBeenCalled(); });
   });
 });

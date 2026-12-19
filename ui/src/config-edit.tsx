@@ -1,27 +1,17 @@
 import { useState } from "preact/hooks";
-import { ApiError, type Client, type ConfigPatch, type ConfigWrite } from "./api/client";
+import { ApiError, type Client, type ConfigPatch } from "./api/client";
 import type { ConfigModel, Route, Target } from "./config-model";
+import { toToml } from "./config-export";
 import { describe, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
 
-/** What the page may do with the configuration, from the scopes of the credential signed in and what the gateway loaded. */
+/** What the page may do with the configuration, from the scopes of the credential signed in. Checking a draft needs `config`; nothing is written. */
 export interface EditRights {
-  /** May draft and review (`config`). */
+  /** May draft, check and export (`config`). */
   edit: boolean;
-  /** May apply: `config_write` and a gateway that allows writes. */
-  write: boolean;
-  /** Why not, in words, for the review's closing line. */
-  whyNoWrite: string;
 }
 
-export function rightsFor(scopes: readonly string[], allowConfigWrites: boolean | null): EditRights {
-  const edit = scopes.includes("config");
-  const hasScope = scopes.includes("config_write");
-  const write = edit && hasScope && allowConfigWrites === true;
-  const whyNoWrite =
-    allowConfigWrites !== true
-      ? "This gateway does not allow the configuration file to be written from the page (allow_config_writes is off), so nothing can be applied here. The diff above is what to change in the configuration file or the pipeline that renders it."
-      : "Applying needs a credential with the config_write scope; this one has not got it. The diff above is what to change in the configuration file.";
-  return { edit, write, whyNoWrite };
+export function rightsFor(scopes: readonly string[]): EditRights {
+  return { edit: scopes.includes("config") };
 }
 
 /** A route whose targets the file lists itself: the only kind this page adds targets to or removes them from. */
@@ -100,52 +90,56 @@ export function TargetEditor(props: { target: Target; draft: readonly Intent[]; 
   );
 }
 
-interface Review { key: string; base: string; patch: ConfigPatch }
+interface Checked { key: string; base: string; patch: ConfigPatch }
+
+/** The name the exported text is downloaded as: fixed, so nothing from the gateway chooses it. */
+export const EXPORT_FILE = "humpyard-config-changes.toml";
 
 /**
- * The draft, its review and its apply. Nothing is sent while the draft is made. Review sends the draft's edits with the
- * fingerprint the page read to the patch endpoint and shows what comes back, the gateway's diff and nothing the page worked out.
- * A review stands only for the draft and the fingerprint it was made for; Apply is offered only for one that stands, and only
- * when `rights.write` holds.
+ * The draft, its check and its export. Nothing is sent while the draft is made. Check sends the draft's edits with the
+ * fingerprint the page read to the patch endpoint and says whether the result loads, or shows the gateway's refusal; it shows no
+ * diff. A check stands only for the draft and the fingerprint it was made for, and Export is offered only for one that stands.
+ * The page never writes the gateway's file. On a page other than Routing the draft is a bar (the count and the buttons) and
+ * on Routing it also lists its lines.
  */
 export function DraftPanel(props: {
   client: Client;
   model: ConfigModel;
-  rights: EditRights;
   draft: readonly Intent[];
   setDraft: (draft: Intent[]) => void;
   refreshNow: () => void;
   onRefused: () => void;
+  /** The bar only, without the lines. */
+  compact: boolean;
 }) {
-  const { client, model, rights, draft } = props;
+  const { client, model, draft } = props;
   const fingerprint = model.loaded.fingerprint;
   const edits = toEdits(draft, model);
   const key = JSON.stringify(edits);
-  const [review, setReview] = useState<Review | null>(null);
+  const [checked, setChecked] = useState<Checked | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [applied, setApplied] = useState<ConfigWrite | null>(null);
-  const [ticked, setTicked] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  const standing = review !== null && review.key === key && review.base === fingerprint;
-  const setAside = review !== null && !standing;
+  const standing = checked !== null && checked.key === key && checked.base === fingerprint;
+  const setAside = checked !== null && !standing;
 
   const fail = (e: unknown): void => {
     if (e instanceof ApiError && e.status === 401) { props.onRefused(); return; }
     if (e instanceof ApiError && e.code === "stale_fingerprint") {
-      setFailure(`${e.message} The configuration changed since this page read it${e.currentFingerprint === null ? "" : ` (it is now ${e.currentFingerprint})`}; refresh, then review again.`);
+      setFailure(`${e.message} The configuration changed since this page read it${e.currentFingerprint === null ? "" : ` (it is now ${e.currentFingerprint})`}; refresh, then check again.`);
       props.refreshNow();
     } else {
       setFailure(e instanceof Error ? e.message : "The request failed.");
     }
-    setReview(null);
+    setChecked(null);
   };
 
-  const doReview = async () => {
-    setBusy(true); setFailure(null); setApplied(null); setTicked(false);
+  const doCheck = async () => {
+    setBusy(true); setFailure(null); setCopied(null);
     try {
       const patch = await client.patchConfig(fingerprint, edits);
-      setReview({ key, base: fingerprint, patch });
+      setChecked({ key, base: fingerprint, patch });
     } catch (e) {
       fail(e);
     } finally {
@@ -153,41 +147,47 @@ export function DraftPanel(props: {
     }
   };
 
-  const doApply = async () => {
-    if (review === null || !standing) return;
-    setBusy(true); setFailure(null);
+  const changeDraft = (next: Intent[]) => { props.setDraft(next); setFailure(null); setCopied(null); };
+  const text = standing && checked.patch.changed ? toToml(edits, checked.base) : "";
+
+  const copy = async () => {
     try {
-      const done = await client.writeConfig(review.base, edits);
-      setApplied(done);
-      setReview(null); setTicked(false);
-      props.setDraft([]);
-      props.refreshNow();
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
+      await navigator.clipboard.writeText(text);
+      setCopied("Copied.");
+    } catch {
+      setCopied("The browser would not copy it; select the text and copy it.");
     }
   };
-
-  const changeDraft = (next: Intent[]) => { props.setDraft(next); setApplied(null); setFailure(null); };
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = EXPORT_FILE;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <section class="config-draft" aria-label="Draft changes">
       <h3>Draft changes</h3>
       {draft.length === 0 ? (
-        <p class="muted">Nothing is drafted. Choose a change below; nothing is sent until you press Review.</p>
+        <p class="muted">Nothing is drafted. Choose a change on the Routing page; nothing is sent until you press Check.</p>
       ) : (
         <>
-          <ul>
-            {draft.map((d, i) => (
-              <li key={`${describe(d)}-${i.toString()}`}>
-                {describe(d)}{" "}
-                <button type="button" onClick={() => { changeDraft(draft.filter((x) => x !== d)); }}>Drop</button>
-              </li>
-            ))}
-          </ul>
+          {props.compact ? (
+            <p>{draft.length.toString()} {draft.length === 1 ? "change" : "changes"} in the draft; the lines are on the Routing page.</p>
+          ) : (
+            <ul>
+              {draft.map((d, i) => (
+                <li key={`${describe(d)}-${i.toString()}`}>
+                  {describe(d)}{" "}
+                  <button type="button" onClick={() => { changeDraft(draft.filter((x) => x !== d)); }}>Drop</button>
+                </li>
+              ))}
+            </ul>
+          )}
           <p class="config-edit-row">
-            <button type="button" disabled={busy || edits.length === 0 || edits.length > MAX_EDITS} onClick={() => { void doReview(); }}>{busy && review === null ? "Reviewing…" : "Review"}</button>
+            <button type="button" disabled={busy || edits.length === 0 || edits.length > MAX_EDITS} onClick={() => { void doCheck(); }}>{busy ? "Checking…" : "Check"}</button>
             <button type="button" disabled={busy} onClick={() => { changeDraft([]); }}>Discard the draft</button>
           </p>
           {edits.length === 0 && <p class="muted">These lines leave the file as it is.</p>}
@@ -195,32 +195,21 @@ export function DraftPanel(props: {
         </>
       )}
       {failure !== null && <p role="alert" class="error">{failure}</p>}
-      {setAside && <p role="status" class="notice">The draft or the configuration changed since that review, so it was set aside. Review again.</p>}
-      {applied !== null && (
-        <p role="status" class="notice">
-          {!applied.changed ? "Nothing needed writing: the edits left the file as it was." : applied.reloaded ? `Written and reloaded. ${applied.reload ?? ""}` : `Written, but the reload did not take effect: ${applied.reload ?? "no message"}`}
-        </p>
-      )}
+      {setAside && <p role="status" class="notice">The draft or the configuration changed since that check, so it was set aside. Check again.</p>}
       {standing && (
         <div class="config-review">
-          {!review.patch.changed ? (
+          {!checked.patch.changed ? (
             <p>This draft changes nothing in the file.</p>
           ) : (
             <>
-              <p>The gateway checked this against the file it has loaded, and the result loads. The file would go from <code>{review.base}</code> to <code>{review.patch.fingerprint}</code>:</p>
-              <pre class="config-diff">{review.patch.diff}</pre>
-              <p class="muted">Key hashes, credential hashes and header values are shown as &lt;redacted&gt; by the gateway, so this is for review and not for patch(1).</p>
-              {rights.write ? (
-                <p class="config-edit-row">
-                  <label>
-                    <input type="checkbox" checked={ticked} onChange={(e) => { setTicked(e.currentTarget.checked); }} />{" "}
-                    The file will be replaced and the gateway will reload
-                  </label>
-                  <button type="button" disabled={!ticked || busy} onClick={() => { void doApply(); }}>{busy ? "Applying…" : "Apply"}</button>
-                </p>
-              ) : (
-                <p class="muted">{rights.whyNoWrite}</p>
-              )}
+              <p>The gateway checked this against the file it has loaded, and the result loads.</p>
+              <p>These are the changes to make in your configuration source (the file, or what renders it). The gateway's own file has not been changed.</p>
+              <pre class="config-diff" aria-label="Changes as TOML">{text}</pre>
+              <p class="config-edit-row">
+                <button type="button" onClick={() => { void copy(); }}>Copy</button>
+                <button type="button" onClick={download}>Download</button>
+                {copied !== null && <span role="status" class="muted">{copied}</span>}
+              </p>
             </>
           )}
         </div>

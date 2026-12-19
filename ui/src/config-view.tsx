@@ -447,7 +447,7 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
   const [showAll, setShowAll] = useState(false);
   // The route in the address counts only if the gateway lists it; any other value selects nothing.
   const selected = data?.value.routes.find((r) => r.name === query.route) ?? null;
-  const rights: EditRights = rightsFor(props.scopes ?? [], data?.value.loaded.allowConfigWrites ?? null);
+  const rights: EditRights = rightsFor(props.scopes ?? []);
   const [note, setNote] = useState<Editing["note"]>(null);
   const size = (n: number) => `${n.toString()} ${n === 1 ? "change" : "changes"} in the draft`;
   const editing: Editing | null = rights.edit && (data?.value.loaded.fingerprint ?? "") !== ""
@@ -490,7 +490,7 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
       {data !== null && (
         <div class={failure === null ? "" : "stale"}>
           {data.value.loaded.fingerprint !== "" && rights.edit && (
-            <DraftPanel client={props.client} model={data.value} rights={rights} draft={draft} setDraft={setDraft} refreshNow={read.refreshNow} onRefused={props.onRefused} />
+            <DraftPanel client={props.client} model={data.value} compact={query.page !== "routing"} draft={draft} setDraft={setDraft} refreshNow={read.refreshNow} onRefused={props.onRefused} />
           )}
           {query.page === "overview" && (
             <>
