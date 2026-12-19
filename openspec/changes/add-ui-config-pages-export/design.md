@@ -6,11 +6,13 @@
 
 ## Goals / Non-Goals
 
-**Goals:** a reader finds a route, a provider or a key without scrolling past the rest; a draft is checked and leaves as text the reader can put into their own configuration; the gateway is untouched.
+**Goals:** the views are chosen from a collapsible left-hand menu; a reader finds a route, a provider or a key without scrolling past the rest; a draft is checked and leaves as text the reader can put into their own configuration; the gateway is untouched.
 
-**Non-Goals:** regrouping the top-level views, new kinds of edit, a database or staged state, returning the patched file from the gateway (see Alternatives).
+**Non-Goals:** new views, new kinds of edit, a database or staged state, returning the patched file from the gateway (see Alternatives).
 
 ## Decisions
+
+**A left-hand navigation replaces the tabs.** `app.tsx` renders a `Nav` component beside `main` instead of the row of `view-tab` buttons. It is a `nav` landmark with two groups, Observe (Models, Decisions, Quota, Flow) and Route (Overrides, Config), and Config has children, the four pages, so the Config pages are chosen here and there is no tab row inside the view. A button collapses the whole navigation so the content takes the width, and a group with children has its own disclosure button; each has `aria-expanded`, the current view or page has `aria-current="page"`, and every control is a real button or link, so the keyboard works without extra handling. Choosing an item sets the fragment through the same function the tabs use (ADR 0041); nothing about how views read their parameters changes. Below a width breakpoint the navigation is a drawer: a menu button opens it over the content, and choosing an item, the same button or Escape closes it, returning focus to the menu button. The collapsed and open state is `useState` in the shell and is not stored (ADR 0025); a reload shows the default (expanded on wide screens, closed on narrow).
 
 **Four pages, one read.** `ConfigView` keeps the read, the draft and the rights, and renders one of four page components chosen by a `page` parameter (`overview`, `routing`, `providers`, `access`); the existing section components are moved into them without changing what they show. `route` (Routing only) names the selected route and is matched against the names the gateway listed; any other value is dropped. Both live in the fragment beside `view=config` and the existing `q`, `source` and `zone`, parsed in `config-query.ts` like the rest (ADR 0041). Switching pages re-renders from the same read, so it sends nothing and keeps the draft.
 
@@ -45,6 +47,7 @@ Section headers use quoted keys always, and every string is written with TOML ba
 | The page writes the gateway's file | the page has no call to the write endpoint | a test that fails any `writeConfig` call across the whole flow |
 | A page or route parameter in the fragment injects a name or reaches the gateway | both are matched against fixed names and the gateway's own listed routes, else dropped; neither is sent | `config-query.test.ts` |
 | A download name or type is chosen by the data | fixed file name, `text/plain` | `config-edit.test.tsx` |
+| The drawer traps or loses focus, or cannot be closed from the keyboard | a menu button with `aria-expanded`, Escape and choosing an item close it and focus returns to the button | `nav.test.tsx` |
 | The pages hide a warning that mattered before | the warnings are derived from the same read and tested | `config-pages.test.tsx` |
 
 No threat is left without a mitigation.
@@ -62,4 +65,4 @@ UI only, shipped in the next release; no stored state, no configuration or API c
 
 ## Open Questions
 
-None that change what is built. The top-level grouping of views (for example a sidebar of Observe, Route and Access groups) is a separate decision this change leaves room for.
+None that change what is built. The group names (Observe, Route) are a first choice and cheap to change.

@@ -1,7 +1,26 @@
 ## ADDED Requirements
 
+### Requirement: The views are chosen from a left-hand navigation that can be collapsed
+The page SHALL choose its views from a navigation on the left, grouped by task: Observe (Models, Decisions, Quota, Flow) and Route (Overrides, and Config with its pages listed under it). The current view and page SHALL be marked as current. The reader SHALL be able to collapse and expand the navigation and each group that has children, and the controls SHALL say whether they are expanded. On a narrow screen the navigation SHALL be a drawer opened by a menu button and closed again by choosing a view, by the reader, or by Escape. The collapsed state SHALL be kept only in memory for the visit. Every control SHALL be reachable and operable with the keyboard. Choosing a view SHALL change the address fragment as it does today, so every view and page can be linked.
+
+#### Scenario: Choosing a view
+- **WHEN** the reader chooses Flow
+- **THEN** the Flow view opens, it is marked as current, and the address names it
+
+#### Scenario: Config's pages
+- **WHEN** the reader expands Config
+- **THEN** its four pages are listed beneath it and choosing one opens it
+
+#### Scenario: Collapsing
+- **WHEN** the reader collapses the navigation
+- **THEN** the content takes the width and the control says the navigation is collapsed, and a reload shows it expanded again
+
+#### Scenario: A narrow screen
+- **WHEN** the screen is narrow
+- **THEN** the navigation is closed behind a menu button, opens as a drawer, and closes when a view is chosen or Escape is pressed
+
 ### Requirement: The Config view is four pages chosen by the address
-The Config view SHALL present its content as four pages: Overview (the fingerprint and load time, the settings that matter, and warnings), Routing (each route with its resolved pool, what it leaves out, and its targets with their source, class, strengths, quality and endpoints, with the edit controls), Providers (each provider with whether a key is set and the targets that use it) and Access (keys, profiles, actors and admin credentials). A sub-menu SHALL switch between them. The page, and on Routing the selected route, SHALL be kept in the address fragment so a page can be linked; a value that is not one of the pages, or a route the gateway did not list, SHALL be ignored and the default shown. Every string from the gateway SHALL be shown as text. Moving between pages SHALL NOT discard the draft, and SHALL NOT read the configuration again.
+The Config view SHALL present its content as four pages: Overview (the fingerprint and load time, the settings that matter, and warnings), Routing (each route with its resolved pool, what it leaves out, and its targets with their source, class, strengths, quality and endpoints, with the edit controls), Providers (each provider with whether a key is set and the targets that use it) and Access (keys, profiles, actors and admin credentials). The navigation SHALL list them under Config. The page, and on Routing the selected route, SHALL be kept in the address fragment so a page can be linked; a value that is not one of the pages, or a route the gateway did not list, SHALL be ignored and the default shown. Every string from the gateway SHALL be shown as text. Moving between pages SHALL NOT discard the draft, and SHALL NOT read the configuration again.
 
 #### Scenario: Linking to a page
 - **WHEN** the address names the Routing page and a route the gateway lists
