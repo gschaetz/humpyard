@@ -2,9 +2,9 @@
 
 ## 1. Pages (moves first)
 
-- [ ] 1.1 `ui/src/config-query.ts`: a `page` (`overview`, `routing`, `providers`, `access`) and a `route` parameter, read against fixed names, serialised only when not the default; verify with `config-query.test.ts` (each page, unknown values dropped, round trip, no effect on the other views' parameters)
-- [ ] 1.2 `ui/src/config-view.tsx` and new page modules: four pages (selected by `page` in the fragment, listed in the navigation by the next group) that hold today's sections without changing what they show (Overview: the load details and settings; Providers; Access: keys, profiles, actors, admin credentials; Routing: the current targets and routes for now), one read, the draft kept across pages; verify with `config-view.test.tsx` and `config-edit.test.tsx` (every existing assertion still holds, switching pages sends nothing and keeps the draft)
-- [ ] 1.3 Overview warnings (a provider with no key that targets use, a route with an empty pool) and Providers listing the targets that use each provider, from the same read; verify with `config-pages.test.tsx`
+- [x] 1.1 `ui/src/config-query.ts`: a `page` (`overview`, `routing`, `providers`, `access`) and a `route` parameter, read against fixed names, serialised only when not the default; verify with `config-query.test.ts` (each page, unknown values dropped, round trip, no effect on the other views' parameters)
+- [x] 1.2 `ui/src/config-view.tsx` and new page modules: four pages (selected by `page` in the fragment, by a temporary row of buttons until the navigation group replaces it) that hold today's sections without changing what they show (Overview: the load details and settings; Providers; Access: keys, profiles, actors, admin credentials; Routing: the current targets and routes for now), one read, the draft kept across pages; verify with `config-view.test.tsx` and `config-edit.test.tsx` (every existing assertion still holds, switching pages sends nothing and keeps the draft)
+- [x] 1.3 Overview warnings (a provider with no key that targets use, a route with an empty pool) and Providers listing the targets that use each provider, from the same read; verify with `config-pages.test.tsx`
 
 ## 2. Navigation
 

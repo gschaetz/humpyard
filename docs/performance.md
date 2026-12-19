@@ -711,3 +711,8 @@ isolation tests were not re-run. Nothing was measured, because there is nothing 
 
 Why: `add-ui-config-edit-feedback` changes only what the Config view draws for a draft (marks, Undo and a status line in `ui/`). It sends nothing
 new and runs nothing on a timer; no code under `src/`, no new load class. Nothing was measured, because there is nothing new to measure.
+
+## Run 24: the Config view in pages (2026-12-19)
+
+Why: `add-ui-config-pages-export` (first step) splits the Config view into pages in `ui/`. It reads the same endpoint once, as before, and sends
+nothing new; no code under `src/`, no new load class. Nothing was measured, because there is nothing new to measure.

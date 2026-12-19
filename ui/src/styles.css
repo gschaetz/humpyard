@@ -270,3 +270,6 @@ button.pick[aria-pressed="true"] { text-decoration: underline; color: var(--acce
 .config-pending { list-style: none; padding-left: 0; margin: 0.3em 0; }
 .config-pending-row > td:first-child { border-left: 3px solid #d89a1e; }
 .config-note { min-height: 1.2em; margin: 0.3em 0; }
+
+/* The Config view's pages (add-ui-config-pages-export). A left-hand navigation replaces this row later. */
+.config-pages { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.6rem 0; }

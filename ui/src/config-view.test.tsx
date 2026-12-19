@@ -40,10 +40,12 @@ const answer = (b: unknown = body()) => () => Promise.resolve(b);
 const show = (c: Client, onRefused = () => undefined) => render(<ConfigView client={c} onRefused={onRefused} />);
 const section = (name: RegExp) => screen.getByText(name).closest("details") as HTMLElement;
 
-beforeEach(() => { window.history.replaceState(null, "", "#view=config"); });
+const at = (page: string) => { window.history.replaceState(null, "", `#view=config&page=${page}`); };
+beforeEach(() => { at("routing"); });
 afterEach(() => { cleanup(); Object.defineProperty(document, "hidden", { value: false, configurable: true }); });
 
 describe("what is loaded", () => {
+  beforeEach(() => { at("overview"); });
   it("shows the fingerprint, the settings that matter and whether the config file may be written", async () => {
     show(client(answer()));
     const loaded = (await screen.findByRole("heading", { name: "Loaded" })).closest("details") as HTMLElement;
@@ -72,12 +74,13 @@ describe("what is loaded", () => {
 });
 
 describe("providers", () => {
+  beforeEach(() => { at("providers"); });
   it("says a key is set or not set, lists header names only, and never shows a key", async () => {
     const withSecret = body({ providers: { kilocode: { base_url: "https://x", has_api_key: true, api_key: "sk-live-abc123", headers: { authorization: "Bearer sk-live-abc123" }, header_names: ["x-title"] } } });
     const { container } = show(client(answer(withSecret)));
     await screen.findByText("kilocode");
-    expect(within(section(/^Providers/)).getByText("set")).toBeTruthy();
-    expect(within(section(/^Providers/)).getByText("x-title")).toBeTruthy();
+    expect(within(section(/^Providers \(/)).getByText("set")).toBeTruthy();
+    expect(within(section(/^Providers \(/)).getByText("x-title")).toBeTruthy();
     expect(container.textContent).not.toContain("sk-live-abc123");
   });
 
@@ -109,14 +112,14 @@ describe("targets and where they came from", () => {
     expect(screen.queryByText("auto-groq-llama", { selector: "td[data-label='Target']" })).toBeNull();
     expect(screen.getByText("auto-kilocode-scaledown", { selector: "td[data-label='Target']" })).toBeTruthy();
     expect(screen.getByText("1 of 4 shown")).toBeTruthy();
-    expect(window.location.hash).toBe("#view=config&q=KILOCODE&source=generated");
+    expect(window.location.hash).toBe("#view=config&page=routing&q=KILOCODE&source=generated");
     // The filters are applied in the page: the one read is still the one read, with no filter in it.
     expect(configuration).toHaveBeenCalledTimes(1);
     expect(Object.keys(configuration.mock.calls[0]?.[0] ?? {})).toEqual(["signal"]);
   });
 
   it("says nothing matches, and offers every target again when the filters are cleared", async () => {
-    window.history.replaceState(null, "", "#view=config&q=zzz");
+    window.history.replaceState(null, "", "#view=config&page=routing&q=zzz");
     show(client(answer()));
     await screen.findByText("No target matches.");
     fireEvent.change(screen.getByLabelText("Name contains"), { target: { value: "" } });
@@ -133,7 +136,7 @@ describe("targets and where they came from", () => {
   });
 
   it("drops a hostile or over-long filter from the address and shows every target", async () => {
-    window.history.replaceState(null, "", `#view=config&q=${encodeURIComponent("<img src=x onerror=alert(1)>")}&source=everything`);
+    window.history.replaceState(null, "", `#view=config&page=routing&q=${encodeURIComponent("<img src=x onerror=alert(1)>")}&source=everything`);
     const { container } = show(client(answer()));
     await screen.findByText("oc-glm", { selector: "td[data-label='Target']" });
     expect(screen.getByText("4 of 4 shown")).toBeTruthy();
@@ -179,6 +182,7 @@ describe("routes and what they leave out", () => {
 });
 
 describe("keys, profiles, actors and admin credentials", () => {
+  beforeEach(() => { at("access"); });
   it("shows a key's limits, routes and rate beside its id, and no key value", async () => {
     const { container } = show(client(answer(body({ keys: { claude: { allowed_routes: ["fast-thinker-public"], daily_usd: 5, monthly_usd: 50, max_requests_per_minute: 60, max_concurrent: 4, read_config: false, profile: "agent", actor: "gary", owner: "gary", secret: "sk-live-zzz" } } }))));
     const row = (await screen.findByText("claude", { selector: "td[data-label='Key']" })).closest("tr") as HTMLElement;
@@ -209,10 +213,14 @@ describe("what the page will not do", () => {
       routes: { [evil]: { type: evil, source: "file", resolved: { members: [evil], left_out: [{ target: evil, reason: evil }] } } },
       keys: { [evil]: { allowed_routes: [evil], profile: evil, actor: evil, owner: evil } },
     });
-    const { container } = show(client(answer(hostile)));
-    await screen.findByRole("heading", { name: /Loaded/ });
-    expect(container.querySelector("img")).toBeNull();
-    expect(screen.getAllByText(evil, { exact: false }).length).toBeGreaterThan(0);
+    for (const page of ["overview", "routing", "providers", "access"]) {
+      at(page);
+      const { container, unmount } = show(client(answer(hostile)));
+      await screen.findByRole("navigation", { name: "Config pages" });
+      expect(container.querySelector("img")).toBeNull();
+      if (page !== "overview") expect(screen.getAllByText(evil, { exact: false }).length).toBeGreaterThan(0);
+      unmount();
+    }
   });
 
   it("shows a response of an unexpected shape as empty sections, not an error", async () => {

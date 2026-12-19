@@ -57,7 +57,7 @@ async function draftAddGamma() {
   fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
 }
 
-beforeEach(() => { window.history.replaceState(null, "", "#view=config"); });
+beforeEach(() => { window.history.replaceState(null, "", "#view=config&page=routing"); });
 afterEach(() => { cleanup(); Object.defineProperty(document, "hidden", { value: false, configurable: true }); });
 
 describe("who sees the edit controls", () => {
