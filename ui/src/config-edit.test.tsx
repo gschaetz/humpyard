@@ -46,7 +46,7 @@ function client(s: Spies): Client {
 }
 const show = (s: Spies, scopes: readonly string[] = ["read", "config"], onRefused = () => undefined) => render(<ConfigView client={client(s)} onRefused={onRefused} scopes={scopes} />);
 const ready = async () => { await screen.findByRole("heading", { name: /Targets/ }); };
-const alphaEdit = () => within(screen.getByText("Edit alpha").closest("details") as HTMLElement);
+const alphaEdit = () => within(screen.getByText(/^Edit alpha/).closest("details") as HTMLElement);
 const draftPanel = () => screen.getByRole("region", { name: "Draft changes" });
 
 /** Opens the route and adds `gamma` to `fast` in the draft. */
@@ -120,6 +120,83 @@ describe("the draft", () => {
     fireEvent.click(alphaEdit().getByRole("button", { name: "Set quality" }));
     expect(screen.getByRole("alert").textContent).toMatch(/from 0 to 1/);
     expect(within(draftPanel()).getByText(/Nothing is drafted/)).toBeTruthy();
+  });
+});
+
+describe("a choice is visible where it was made", () => {
+  const openFast = async () => { await ready(); fireEvent.click(screen.getByText("fast", { selector: "strong" })); };
+  const fastRoute = () => within(screen.getByText("fast", { selector: "strong" }).closest("details") as HTMLElement);
+
+  it("strikes a target that will be removed, says so in words, and Undo brings it back without a request", async () => {
+    const s = spies();
+    show(s);
+    await openFast();
+    fireEvent.click(screen.getByRole("button", { name: "Remove alpha from route fast" }));
+    expect(fastRoute().getByText("will be removed")).toBeTruthy();
+    expect(fastRoute().queryByRole("button", { name: "Remove alpha from route fast" })).toBeNull();
+    fireEvent.click(fastRoute().getByRole("button", { name: "Undo removing alpha from route fast" }));
+    expect(fastRoute().queryByText("will be removed")).toBeNull();
+    expect(fastRoute().getByRole("button", { name: "Remove alpha from route fast" })).toBeTruthy();
+    expect(within(draftPanel()).getByText(/Nothing is drafted/)).toBeTruthy();
+    expect(s.patchConfig).not.toHaveBeenCalled();
+    expect(s.writeConfig).not.toHaveBeenCalled();
+  });
+
+  it("lists a target that will be added, with Undo", async () => {
+    show(spies());
+    await draftAddGamma();
+    expect(fastRoute().getByText("will be added")).toBeTruthy();
+    fireEvent.click(fastRoute().getByRole("button", { name: "Undo adding gamma to route fast" }));
+    expect(fastRoute().queryByText("will be added")).toBeNull();
+  });
+
+  it("follows the draft when a line is dropped in the draft panel", async () => {
+    show(spies());
+    await openFast();
+    fireEvent.click(screen.getByRole("button", { name: "Remove beta from route fast" }));
+    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Drop" }));
+    expect(fastRoute().queryByText("will be removed")).toBeNull();
+  });
+
+  it("shows a target's pending settings in its Edit area, counted in the summary, with Undo", async () => {
+    show(spies());
+    await ready();
+    fireEvent.click(screen.getByText("Edit alpha"));
+    fireEvent.change(alphaEdit().getByLabelText("Quality of alpha"), { target: { value: "0.9" } });
+    fireEvent.click(alphaEdit().getByRole("button", { name: "Set quality" }));
+    expect(screen.getByText("Edit alpha, 1 pending")).toBeTruthy();
+    expect(alphaEdit().getByText(/Pending: Set the quality of alpha to 0.9/)).toBeTruthy();
+    fireEvent.click(alphaEdit().getByRole("button", { name: /Undo: Set the quality of alpha/ }));
+    expect(screen.getByText("Edit alpha")).toBeTruthy();
+    expect(alphaEdit().queryByText(/Pending:/)).toBeNull();
+  });
+
+  it("marks a target that will be removed from the file", async () => {
+    show(spies());
+    await ready();
+    fireEvent.click(screen.getByText("Edit alpha"));
+    fireEvent.click(alphaEdit().getByRole("button", { name: "Remove alpha from the file" }));
+    expect(screen.getByText("will be removed from the file")).toBeTruthy();
+  });
+
+  it("announces the last choice and the draft's size, and replaces it with the next", async () => {
+    show(spies());
+    await openFast();
+    fireEvent.click(screen.getByRole("button", { name: "Remove alpha from route fast" }));
+    expect(screen.getByText("Remove alpha from route fast is in the draft: 1 change in the draft.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove beta from route fast" }));
+    expect(screen.getByText("Remove beta from route fast is in the draft: 2 changes in the draft.")).toBeTruthy();
+    expect(screen.queryByText(/Remove alpha from route fast is in the draft/)).toBeNull();
+  });
+
+  it("shows a hostile name as text", async () => {
+    const hostile = "<img src=x onerror=alert(1)>";
+    const cfg = body({ routes: { fast: { type: "fallback", source: "file", targets: ["alpha", hostile] } } });
+    show(spies(cfg));
+    await openFast();
+    fireEvent.click(screen.getByRole("button", { name: `Remove ${hostile} from route fast` }));
+    expect(screen.getAllByText(hostile, { exact: false }).length).toBeGreaterThan(0);
+    expect(document.querySelector("img")).toBeNull();
   });
 });
 

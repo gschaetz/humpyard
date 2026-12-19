@@ -262,3 +262,11 @@ button.pick[aria-pressed="true"] { text-decoration: underline; color: var(--acce
 .flow-behind h3 button { font-size: 0.8rem; margin-left: 0.5rem; }
 .flow-member th { padding-left: 1.5rem; font-weight: 400; color: var(--muted); }
 .flow-member td { color: var(--muted); }
+
+/* A choice made in the Config editor, shown where it was made (add-ui-config-edit-feedback). */
+.config-struck { text-decoration: line-through; opacity: 0.7; }
+.config-mark { font-size: 0.85em; font-weight: 600; padding: 0 0.4em; border: 1px solid currentColor; border-radius: 3px; color: #8a5a00; }
+@media (prefers-color-scheme: dark) { .config-mark { color: #f0b84a; } }
+.config-pending { list-style: none; padding-left: 0; margin: 0.3em 0; }
+.config-pending-row > td:first-child { border-left: 3px solid #d89a1e; }
+.config-note { min-height: 1.2em; margin: 0.3em 0; }

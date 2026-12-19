@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { AddTarget, DraftPanel, listsOwnTargets, rightsFor, TargetEditor, whyNotEditableTarget, type EditRights } from "./config-edit";
-import { addIntent, type Intent } from "./config-edit-model";
+import { addIntent, describe, dropIntent, pendingForRoute, pendingForTarget, type Intent } from "./config-edit-model";
 import type { Client } from "./api/client";
 import { timeText, timeZoneId } from "./chart-data";
 import { parseConfig, serialiseConfig, SOURCE_CHOICES, type ConfigQuery } from "./config-query";
@@ -147,6 +147,7 @@ function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (pat
         </label>
         <span class="muted">{shown.length.toString()} of {targets.length.toString()} shown</span>
       </div>
+      {props.edit !== null && <Note edit={props.edit} where="targets" />}
       {shown.length === 0 ? (
         <p class="status">No target matches.</p>
       ) : (
@@ -154,8 +155,8 @@ function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (pat
           <thead><tr><th>Target</th><th>Came from</th><th>Class</th><th>Strengths</th><th>Quality</th><th>Endpoints</th>{props.edit !== null && <th>Edit</th>}</tr></thead>
           <tbody>
             {shown.map((t) => (
-              <tr key={t.name}>
-                <td data-label="Target">{t.name}</td>
+              <tr key={t.name} class={props.edit !== null && pendingForTarget(props.edit.draft, t.name).length > 0 ? "config-pending-row" : undefined}>
+                <td data-label="Target">{t.name}{props.edit?.draft.some((d) => d.kind === "remove_definition" && d.target === t.name) === true && <> <span class="config-mark">will be removed from the file</span></>}</td>
                 <td data-label="Came from"><Origin source={t.source} /></td>
                 <td data-label="Class">{show(t.class)}</td>
                 <td data-label="Strengths">{list(t.strengths)}</td>
@@ -167,7 +168,7 @@ function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (pat
                 </td>
                 {props.edit !== null && (
                   <td data-label="Edit">
-                    {whyNotEditableTarget(t) === null ? <TargetEditor target={t} onAdd={props.edit.add} /> : <span class="muted">{whyNotEditableTarget(t)}</span>}
+                    {whyNotEditableTarget(t) === null ? <TargetEditor target={t} draft={props.edit.draft} onAdd={props.edit.add} onDrop={props.edit.drop} /> : <span class="muted">{whyNotEditableTarget(t)}</span>}
                   </td>
                 )}
               </tr>
@@ -202,6 +203,7 @@ function TargetList(props: { names: readonly string[]; byName: ReadonlyMap<strin
 function RouteRow(props: { route: Route; model: ConfigModel; byName: ReadonlyMap<string, Target>; edit: Editing | null }) {
   const { route } = props;
   const editable = props.edit !== null && listsOwnTargets(route);
+  const pending = pendingForRoute(props.edit?.draft ?? [], route.name);
   return (
     <details class="config-route">
       <summary>
@@ -214,8 +216,19 @@ function RouteRow(props: { route: Route; model: ConfigModel; byName: ReadonlyMap
           {editable && props.edit !== null && (
             <>
               <ul class="config-edit-list">
-                {route.targets.map((n) => (
-                  <li key={n}>{n} <button type="button" onClick={() => { props.edit?.add({ kind: "remove_target", route: route.name, target: n }); }} aria-label={`Remove ${n} from route ${route.name}`}>Remove</button></li>
+                {route.targets.map((n) => {
+                  const gone = pending.removed.get(n);
+                  return (
+                    <li key={n}>
+                      {gone === undefined ? n : <><s class="config-struck">{n}</s> <span class="config-mark">will be removed</span></>}{" "}
+                      {gone === undefined
+                        ? <button type="button" onClick={() => { props.edit?.add({ kind: "remove_target", route: route.name, target: n }); }} aria-label={`Remove ${n} from route ${route.name}`}>Remove</button>
+                        : <button type="button" onClick={() => { props.edit?.drop(gone); }} aria-label={`Undo removing ${n} from route ${route.name}`}>Undo</button>}
+                    </li>
+                  );
+                })}
+                {[...pending.added].map(([n, line]) => (
+                  <li key={`add-${n}`}>{n} <span class="config-mark">will be added</span>{" "}<button type="button" onClick={() => { props.edit?.drop(line); }} aria-label={`Undo adding ${n} to route ${route.name}`}>Undo</button></li>
                 ))}
               </ul>
               <AddTarget route={route} model={props.model} onAdd={props.edit.add} />
@@ -246,6 +259,7 @@ function Routes(props: { model: ConfigModel; edit: Editing | null }) {
   return (
     <details open class="config-section">
       <summary><h3>Routes ({props.model.routes.length.toString()})</h3></summary>
+      {props.edit !== null && <Note edit={props.edit} where="routes" />}
       {props.model.routes.map((r) => <RouteRow key={r.name} route={r} model={props.model} byName={byName} edit={props.edit} />)}
     </details>
   );
@@ -350,7 +364,19 @@ function Who(props: { model: ConfigModel }) {
  * reads. The API omits every secret and the page shows only the fields `readConfig` names (a provider's key is "set" or "not
  * set", never shown), and every string from the gateway is rendered as text. The target filter is applied here and never sent.
  */
-interface Editing { add: (intent: Intent) => void }
+interface Editing {
+  add: (intent: Intent) => void;
+  drop: (intent: Intent) => void;
+  draft: readonly Intent[];
+  /** What the last choice was, in words, and which section it was made in. */
+  note: { where: "targets" | "routes"; text: string } | null;
+}
+
+/** A polite line naming the last choice and the draft's size, where the controls are. Text only. */
+function Note(props: { edit: Editing | null; where: "targets" | "routes" }) {
+  const note = props.edit?.note ?? null;
+  return <p role="status" class="muted config-note">{note !== null && note.where === props.where ? note.text : ""}</p>;
+}
 
 export function ConfigView(props: { client: Client; onRefused: () => void; scopes?: readonly string[] }) {
   const [query, change] = useConfigQuery();
@@ -362,7 +388,24 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
   if (first.current === null && fingerprint !== null && fingerprint !== "") first.current = fingerprint;
   const [draft, setDraft] = useState<Intent[]>([]);
   const rights: EditRights = rightsFor(props.scopes ?? [], data?.value.loaded.allowConfigWrites ?? null);
-  const editing: Editing | null = rights.edit && (data?.value.loaded.fingerprint ?? "") !== "" ? { add: (intent) => { setDraft((d) => addIntent(d, intent)); } } : null;
+  const [note, setNote] = useState<Editing["note"]>(null);
+  const size = (n: number) => `${n.toString()} ${n === 1 ? "change" : "changes"} in the draft`;
+  const editing: Editing | null = rights.edit && (data?.value.loaded.fingerprint ?? "") !== ""
+    ? {
+        draft,
+        note,
+        add: (intent) => {
+          const next = addIntent(draft, intent);
+          setDraft(next);
+          setNote({ where: intent.kind === "add_target" || intent.kind === "remove_target" ? "routes" : "targets", text: `${describe(intent)} is in the draft: ${size(next.length)}.` });
+        },
+        drop: (intent) => {
+          const next = dropIntent(draft, intent);
+          setDraft(next);
+          setNote({ where: intent.kind === "add_target" || intent.kind === "remove_target" ? "routes" : "targets", text: `Undone: ${describe(intent)}. ${size(next.length)}.` });
+        },
+      }
+    : null;
   const reloaded = first.current !== null && fingerprint !== null && fingerprint !== "" && fingerprint !== first.current;
 
   return (

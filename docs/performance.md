@@ -706,3 +706,8 @@ Why: the Config view's edits (`add-ui-config-edit`) call `POST /admin/v1/config/
 which already exist. They are sent only when the reader presses Review or Apply, never on a timer, and the change is entirely in the page
 (`ui/`): no code under `src/`, no new load class, no change to the request path. `scripts/select-checks.py` names no check for this change and the
 isolation tests were not re-run. Nothing was measured, because there is nothing new to measure.
+
+## Run 23: the editor shows a pending choice (2026-12-18)
+
+Why: `add-ui-config-edit-feedback` changes only what the Config view draws for a draft (marks, Undo and a status line in `ui/`). It sends nothing
+new and runs nothing on a timer; no code under `src/`, no new load class. Nothing was measured, because there is nothing new to measure.
