@@ -7,7 +7,7 @@ nothing else to install.
 
 The first screen is the **query view**: a query bar, a chart of one metric over time (or as a ranking), and a table
 of the groups it covers, drawn from `GET /admin/v1/stats`, `GET /admin/v1/stats/series` and `GET /admin/v1/health`. It
-only reads. Five more views sit beside it, **Decisions**, **Quota**, **Flow**, **Overrides** and **Config** (below), chosen by tabs and by a `view` parameter in the
+only reads. Five more views sit beside it, **Decisions**, **Quota**, **Flow**, **Overrides** and **Config** (below), chosen from the navigation on the left and by a `view` parameter in the
 address, so a view can be bookmarked ([ADR 0041](adr/0041-gui-views-are-chosen-by-the-url-fragment-and-each-reads-only-its-own-parameters.md)).
 More views follow as separate changes ([ADR 0032](adr/0032-the-admin-gui-runs-as-its-own-process-from-the-same-binary.md),
 [ADR 0035](adr/0035-the-admin-apis-time-series-are-read-from-the-decision-log-at-query-time.md)).

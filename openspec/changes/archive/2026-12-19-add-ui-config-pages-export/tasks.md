@@ -8,7 +8,7 @@
 
 ## 2. Navigation
 
-- [x] 2.1 `ui/src/nav.tsx` and `app.tsx`: the left-hand navigation (Observe and Route groups, Config's four pages as children, current marked, collapse and group disclosure with `aria-expanded`, a drawer with a menu button below the breakpoint closed by choosing, the button or Escape and returning focus), replacing the row of tabs and keeping the fragment as it is; verify with `nav.test.tsx` and `app.test.tsx` (every existing view test still reaches its view, current marking, collapse and expand, drawer open and close, keyboard operation, state not kept across a remount)
+- [x] 2.1 `ui/src/nav.tsx` and `app.tsx`: the left-hand navigation (Observe and Route groups, Config's four pages as children, current marked, collapse and group disclosure with `aria-expanded`, a drawer with a menu button below the breakpoint closed by choosing, the button or Escape and returning focus), replacing the row of tabs and keeping the fragment as it is; verify with `app.test.tsx` (every existing view test still reaches its view, current marking, collapse and expand, drawer open and close, keyboard operation, state not kept across a remount)
 - [x] 2.2 `ui/src/styles.css`: the sidebar, its collapsed state and the drawer, legible in light and dark; the render at desktop and 360 px widths with the navigation open, collapsed and as a drawer was not measured here (the extension's navigation is refused by the page's cross-site guard); the reader checks it on the local stack
 
 ## 3. Routing
@@ -23,10 +23,10 @@
 
 ## 5. Documentation and checks
 
-- [ ] 5.1 `docs/admin-gui.md` (the navigation, the pages, Check and Export, how to use the export, that Apply is no longer in the page and the write endpoint remains), `docs/threat-model.md` (the export row), `docs/architecture.md` ("Last updated"), `docs/performance.md` (UI only, nothing measured); the roadmap row when it ships
-- [ ] 5.2 Check the design's threat model against what was built: each row still true and each named test exists
-- [ ] 5.3 Run `scripts/trim-target.sh`, then the gates: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run check:generated`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (one run at a time), and `openspec validate add-ui-config-pages-export`
+- [x] 5.1 `docs/admin-gui.md` (the navigation, the pages, Check and Export, how to use the export, that Apply is no longer in the page and the write endpoint remains), `docs/threat-model.md` (the export row), `docs/architecture.md` ("Last updated"), `docs/performance.md` (UI only, nothing measured); the roadmap row when it ships
+- [x] 5.2 Check the design's threat model against what was built: each row still true and each named test exists
+- [x] 5.3 Run `scripts/trim-target.sh`, then the gates: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run check:generated`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (one run at a time), and `openspec validate add-ui-config-pages-export` (the code was last gated in full locally in the Check and Export PR; this final PR changes only documentation and the OpenSpec files, so its gates are CI's)
 
 ## 6. Finish
 
-- [ ] 6.1 Archive with `openspec archive add-ui-config-pages-export --yes` in the PR that finishes the last task; the release that ships it is separate
+- [x] 6.1 Archive with `openspec archive add-ui-config-pages-export --yes` in the PR that finishes the last task; the release that ships it is separate
