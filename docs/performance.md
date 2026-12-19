@@ -721,3 +721,8 @@ nothing new; no code under `src/`, no new load class. Nothing was measured, beca
 
 Why: `add-ui-config-pages-export` (second step) replaces the row of view tabs with a navigation menu in `ui/`. It reads and sends nothing new; no code under
 `src/`, no new load class. Nothing was measured, because there is nothing new to measure.
+
+## Run 26: the Routing page (2026-12-19)
+
+Why: `add-ui-config-pages-export` (third step) rearranges the Routing page in `ui/` into a route list with the selected route beside it. It reads and sends
+nothing new; no code under `src/`, no new load class. Nothing was measured, because there is nothing new to measure.

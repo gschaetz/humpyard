@@ -126,3 +126,72 @@ describe("the Providers page", () => {
     expect(row("idle").getAllByText("—").length).toBeGreaterThan(0);
   });
 });
+
+describe("the Routing page", () => {
+  const three = () => body({ targets: { a: { source: "file", endpoints: [{ provider: "kilo", model: "a" }] }, b: { source: "file", endpoints: [{ provider: "groq", model: "b" }] }, c: { source: "file", endpoints: [{ provider: "kilo", model: "c" }] } } });
+  const routing = async (config: unknown = three(), hash = "#view=config&page=routing") => {
+    window.history.replaceState(null, "", hash);
+    const s = spies(config);
+    show(s);
+    await ready();
+    return s;
+  };
+
+  it("lists the routes, selects none by default and shows every target", async () => {
+    await routing();
+    expect(screen.getByText(/Choose a route to see its pool/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Targets (3)" })).toBeTruthy();
+    expect(screen.getByText("fast", { selector: "button strong" })).toBeTruthy();
+    expect(screen.getByText("empty", { selector: "button strong" })).toBeTruthy();
+  });
+
+  it("shows the selected route in full, keeps it in the address, and narrows the targets to that route's", async () => {
+    await routing();
+    fireEvent.click(screen.getByText("fast", { selector: "button strong" }));
+    expect(screen.getByRole("region", { name: "Route fast" })).toBeTruthy();
+    expect(window.location.hash).toBe("#view=config&page=routing&route=fast");
+    expect(screen.getByRole("heading", { name: "Targets in fast (2)" })).toBeTruthy();
+    expect(screen.queryByText("c", { selector: "td[data-label='Target']" })).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Show every target/));
+    expect(screen.getByRole("heading", { name: "Targets (3)" })).toBeTruthy();
+    expect(screen.getByText("c", { selector: "td[data-label='Target']" })).toBeTruthy();
+  });
+
+  it("opens the route the address names, and selects nothing for one the gateway did not list", async () => {
+    await routing(three(), "#view=config&page=routing&route=fast");
+    expect(screen.getByRole("region", { name: "Route fast" })).toBeTruthy();
+    expect(screen.getByText("fast", { selector: "button strong" }).closest("button")?.getAttribute("aria-current")).toBe("true");
+    cleanup();
+    await routing(three(), "#view=config&page=routing&route=nope");
+    expect(screen.queryByRole("region", { name: /^Route / })).toBeNull();
+    expect(screen.getByText(/Choose a route to see its pool/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Targets (3)" })).toBeTruthy();
+  });
+
+  it("says a pool route's members follow the strengths, with no list to edit", async () => {
+    await routing(three(), "#view=config&page=routing&route=empty");
+    const r = within(screen.getByRole("region", { name: "Route empty" }));
+    expect(r.getByText(/This is a pool: its members follow/)).toBeTruthy();
+    expect(r.queryByRole("button", { name: /^Remove / })).toBeNull();
+  });
+
+  it("offers the edit controls for a file route's own list and sends nothing", async () => {
+    const s = await routing(three(), "#view=config&page=routing&route=fast");
+    const r = within(screen.getByRole("region", { name: "Route fast" }));
+    fireEvent.click(r.getByRole("button", { name: "Remove a from route fast" }));
+    expect(r.getByText("will be removed")).toBeTruthy();
+    expect(s.patchConfig).not.toHaveBeenCalled();
+    expect(s.writeConfig).not.toHaveBeenCalled();
+  });
+
+  it("shows a hostile route name as text and as a selectable route", async () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    window.history.replaceState(null, "", "#view=config&page=routing");
+    const { container } = show(spies(body({ routes: { [evil]: { type: "fallback", source: "file", targets: ["a"] } } })));
+    await ready();
+    expect(container.querySelector("img")).toBeNull();
+    fireEvent.click(screen.getByText(evil, { selector: "button strong" }));
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByRole("region", { name: `Route ${evil}` })).toBeTruthy();
+  });
+});

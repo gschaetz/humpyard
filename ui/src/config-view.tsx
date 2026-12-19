@@ -158,13 +158,15 @@ function matches(t: Target, query: ConfigQuery): boolean {
   return (query.source === "any" || t.source === query.source) && (query.q === "" || t.name.toLowerCase().includes(query.q.toLowerCase()));
 }
 
-function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (patch: Partial<ConfigQuery>) => void; edit: Editing | null }) {
-  const { targets } = props.model;
+function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (patch: Partial<ConfigQuery>) => void; edit: Editing | null; only?: { route: string; names: ReadonlySet<string>; showAll: boolean; setShowAll: (all: boolean) => void } | null }) {
+  const only = props.only ?? null;
+  const { targets: every } = props.model;
+  const targets = only === null || only.showAll ? every : every.filter((t) => only.names.has(t.name));
   const count = (source: Source) => targets.filter((t) => t.source === source).length;
   const shown = targets.filter((t) => matches(t, props.query));
   return (
     <details open class="config-section">
-      <summary><h3>Targets ({targets.length.toString()})</h3></summary>
+      <summary><h3>{only === null || only.showAll ? "Targets" : `Targets in ${only.route}`} ({targets.length.toString()})</h3></summary>
       <p class="muted">
         {count("file").toString()} from the file · {count("generated").toString()} added by discovery · {count("override").toString()} removed by an override right now
       </p>
@@ -179,6 +181,12 @@ function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (pat
             {SOURCE_CHOICES.map((s) => <option key={s} value={s}>{s === "any" ? "anywhere" : s}</option>)}
           </select>
         </label>
+        {only !== null && (
+          <label>
+            <input type="checkbox" checked={only.showAll} onChange={(e) => { only.setShowAll(e.currentTarget.checked); }} />{" "}
+            Show every target, not only route {only.route}'s
+          </label>
+        )}
         <span class="muted">{shown.length.toString()} of {targets.length.toString()} shown</span>
       </div>
       {props.edit !== null && <Note edit={props.edit} where="targets" />}
@@ -234,19 +242,19 @@ function TargetList(props: { names: readonly string[]; byName: ReadonlyMap<strin
   );
 }
 
-function RouteRow(props: { route: Route; model: ConfigModel; byName: ReadonlyMap<string, Target>; edit: Editing | null }) {
+/** One route in full: how it was chosen, its pool or its own list, what it leaves out, and (with the edit controls) what the draft does to it. */
+function RouteDetail(props: { route: Route; model: ConfigModel; byName: ReadonlyMap<string, Target>; edit: Editing | null }) {
   const { route } = props;
   const editable = props.edit !== null && listsOwnTargets(route);
   const pending = pendingForRoute(props.edit?.draft ?? [], route.name);
   return (
-    <details class="config-route">
-      <summary>
-        <strong>{route.name}</strong> <span class="muted">{show(route.type)} · from <Origin source={route.source} />{route.members !== null && ` · ${route.members.length.toString()} in the pool, ${route.leftOut.length.toString()} left out`}</span>
-      </summary>
+    <div class="config-route-detail" role="region" aria-label={`Route ${route.name}`}>
+      <h4>{route.name}</h4>
+      <p class="muted">{show(route.type)} · from <Origin source={route.source} />{route.members !== null && ` · ${route.members.length.toString()} in the pool, ${route.leftOut.length.toString()} left out`}</p>
       {route.members === null ? (
         <>
           <p class="muted">No resolved pool is given for this route.{route.targets.length > 0 && " It lists these targets itself:"}</p>
-          {route.targets.length > 0 && <TargetList names={route.targets} byName={props.byName} />}
+          {route.targets.length > 0 && !editable && <TargetList names={route.targets} byName={props.byName} />}
           {editable && props.edit !== null && (
             <>
               <ul class="config-edit-list">
@@ -284,17 +292,32 @@ function RouteRow(props: { route: Route; model: ConfigModel; byName: ReadonlyMap
           )}
         </>
       )}
-    </details>
+    </div>
   );
 }
 
-function Routes(props: { model: ConfigModel; edit: Editing | null }) {
+/** The routes as a list, and the one selected in full beside it. The selection is the `route` in the address, matched against the names listed. */
+function Routes(props: { model: ConfigModel; edit: Editing | null; selected: Route | null; select: (name: string) => void }) {
   const byName = new Map(props.model.targets.map((t) => [t.name, t] as const));
   return (
     <details open class="config-section">
       <summary><h3>Routes ({props.model.routes.length.toString()})</h3></summary>
       {props.edit !== null && <Note edit={props.edit} where="routes" />}
-      {props.model.routes.map((r) => <RouteRow key={r.name} route={r} model={props.model} byName={byName} edit={props.edit} />)}
+      <div class="config-routes-layout">
+        <ul class="config-route-list">
+          {props.model.routes.map((r) => (
+            <li key={r.name}>
+              <button type="button" class={r === props.selected ? "nav-item current" : "nav-item"} aria-current={r === props.selected ? "true" : undefined} onClick={() => { props.select(r.name); }}>
+                <strong>{r.name}</strong>
+                <span class="muted">{show(r.type)} · {r.members !== null ? `${r.members.length.toString()} in the pool` : `${r.targets.length.toString()} listed`}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {props.selected === null
+          ? <p class="muted">Choose a route to see its pool, what it leaves out and its targets.</p>
+          : <RouteDetail route={props.selected} model={props.model} byName={byName} edit={props.edit} />}
+      </div>
     </details>
   );
 }
@@ -421,6 +444,9 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
   const fingerprint = data?.value.loaded.fingerprint ?? null;
   if (first.current === null && fingerprint !== null && fingerprint !== "") first.current = fingerprint;
   const [draft, setDraft] = useState<Intent[]>([]);
+  const [showAll, setShowAll] = useState(false);
+  // The route in the address counts only if the gateway lists it; any other value selects nothing.
+  const selected = data?.value.routes.find((r) => r.name === query.route) ?? null;
   const rights: EditRights = rightsFor(props.scopes ?? [], data?.value.loaded.allowConfigWrites ?? null);
   const [note, setNote] = useState<Editing["note"]>(null);
   const size = (n: number) => `${n.toString()} ${n === 1 ? "change" : "changes"} in the draft`;
@@ -475,8 +501,8 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
           {query.page === "routing" && (
             <>
               {!rights.edit && <p class="muted">Editing the configuration needs a credential with the config scope; this one can only read it.</p>}
-              <Targets model={data.value} query={query} onChange={change} edit={editing} />
-              <Routes model={data.value} edit={editing} />
+              <Routes model={data.value} edit={editing} selected={selected} select={(name) => { change({ route: name }); setShowAll(false); }} />
+              <Targets model={data.value} query={query} onChange={change} edit={editing} only={selected === null ? null : { route: selected.name, names: new Set(selected.members ?? selected.targets), showAll, setShowAll }} />
             </>
           )}
           {query.page === "providers" && <Providers model={data.value} />}
