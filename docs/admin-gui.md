@@ -257,9 +257,18 @@ key limits, and says so.
 **End** on an override in force asks once ("End override 14 (...)?") and ends it only when confirmed; Cancel sends nothing. Ending only restores
 service, so it needs no preview. The list refreshes after either action.
 
+## The navigation
+
+The views are chosen from a menu on the left, in two groups: **Observe** (Models, Decisions, Quota, Flow) and **Route** (Overrides, and Config with
+its four pages listed under it). The current view or page is marked, and a group, and Config's list of pages, can be folded; each says whether it
+is expanded. **Hide navigation** in the header removes the menu so the content takes the width. On a narrow screen the menu is a drawer opened by
+**Menu**; choosing an item, pressing Escape or pressing Menu again closes it and returns focus to the button. Whether the menu is folded is kept
+only for the visit, so a reload shows it as it starts. Choosing an item sets the address fragment as the old tabs did (`#view=flow`,
+`#view=config&page=routing`), so every view and page can be linked.
+
 ## The Config view
 
-The view has four pages, chosen by a row of buttons under the draft panel and kept in the address (`#view=config&page=routing`, and the other values
+The view has four pages, chosen from the navigation and kept in the address (`#view=config&page=routing`, and the other values
 `overview`, `providers` and `access`; any other value opens the Overview). **Overview** has what was loaded and warnings: a provider that targets
 use and that has no key set, and a route whose pool is empty. **Routing** has the targets and the routes, and the edit controls. **Providers**
 lists each provider with the targets that use it. **Access** has keys, profiles, actors and admin credentials. Changing page reads nothing again

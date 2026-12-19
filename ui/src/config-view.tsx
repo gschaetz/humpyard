@@ -3,7 +3,7 @@ import { AddTarget, DraftPanel, listsOwnTargets, rightsFor, TargetEditor, whyNot
 import { addIntent, describe, dropIntent, pendingForRoute, pendingForTarget, type Intent } from "./config-edit-model";
 import type { Client } from "./api/client";
 import { timeText, timeZoneId } from "./chart-data";
-import { PAGES, parseConfig, serialiseConfig, SOURCE_CHOICES, type ConfigPage, type ConfigQuery } from "./config-query";
+import { parseConfig, serialiseConfig, SOURCE_CHOICES, type ConfigQuery } from "./config-query";
 import { readConfig, type ConfigModel, type Key, type Limits, type Profile, type Route, type Source, type Target } from "./config-model";
 import { clock } from "./format";
 import { REFRESH_MS } from "./query";
@@ -398,8 +398,6 @@ function Who(props: { model: ConfigModel }) {
  * reads. The API omits every secret and the page shows only the fields `readConfig` names (a provider's key is "set" or "not
  * set", never shown), and every string from the gateway is rendered as text. The target filter is applied here and never sent.
  */
-const PAGE_LABELS: Readonly<Record<ConfigPage, string>> = { overview: "Overview", routing: "Routing", providers: "Providers", access: "Access" };
-
 interface Editing {
   add: (intent: Intent) => void;
   drop: (intent: Intent) => void;
@@ -468,13 +466,6 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
           {data.value.loaded.fingerprint !== "" && rights.edit && (
             <DraftPanel client={props.client} model={data.value} rights={rights} draft={draft} setDraft={setDraft} refreshNow={read.refreshNow} onRefused={props.onRefused} />
           )}
-          <nav class="config-pages" aria-label="Config pages">
-            {PAGES.map((name) => (
-              <button key={name} type="button" class={name === query.page ? "view-tab current" : "view-tab"} aria-current={name === query.page ? "page" : undefined} onClick={() => { change({ page: name }); }}>
-                {PAGE_LABELS[name]}
-              </button>
-            ))}
-          </nav>
           {query.page === "overview" && (
             <>
               <Loaded model={data.value} zone={query.zone} reloadedAt={reloaded ? data.value.loaded.loadedAtMs : null} />

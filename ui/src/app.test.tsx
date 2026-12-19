@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 import { ApiError, type Client } from "./api/client";
@@ -216,5 +216,101 @@ describe("the views", () => {
     render(<App client={fake({ whoami: () => Promise.reject(new ApiError(401, null, "no")) })} />);
     await waitFor(() => { expect(screen.queryByText("Connecting…")).toBeNull(); });
     expect(screen.queryByRole("button", { name: "Quota" })).toBeNull();
+  });
+});
+
+describe("the navigation", () => {
+  beforeEach(() => { window.history.replaceState(null, "", "#"); });
+  const nav = () => within(screen.getByRole("navigation", { name: "Views" }));
+  const shell = () => document.querySelector(".shell") as HTMLElement;
+  const ready = async () => { await screen.findByText("gary"); };
+
+  it("groups the views by task and lists Config's four pages under Config", async () => {
+    render(<App client={fake({})} />);
+    await ready();
+    for (const name of ["Observe", "Route"]) expect(nav().getByRole("button", { name })).toBeTruthy();
+    for (const name of ["Models", "Decisions", "Quota", "Flow", "Overrides", "Config", "Overview", "Routing", "Providers", "Access"]) {
+      expect(nav().getByRole("button", { name })).toBeTruthy();
+    }
+  });
+
+  it("marks the current page and opens a Config page from the navigation, linkably", async () => {
+    const configuration = vi.fn<Client["configuration"]>().mockResolvedValue({ config: { fingerprint: "abc123def456" }, targets: {}, routes: {} });
+    render(<App client={fake({ configuration })} />);
+    await ready();
+    fireEvent.click(nav().getByRole("button", { name: "Providers" }));
+    expect(window.location.hash).toBe("#view=config&page=providers");
+    expect(await screen.findByRole("heading", { name: /^Providers/ })).toBeTruthy();
+    expect(nav().getByRole("button", { name: "Providers" }).getAttribute("aria-current")).toBe("page");
+    expect(nav().getByRole("button", { name: "Routing" }).getAttribute("aria-current")).toBeNull();
+    fireEvent.click(nav().getByRole("button", { name: "Access" }));
+    expect(await screen.findByRole("heading", { name: /^Keys/ })).toBeTruthy();
+    expect(nav().getByRole("button", { name: "Access" }).getAttribute("aria-current")).toBe("page");
+    expect(configuration).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a Config page named by the link", async () => {
+    window.history.replaceState(null, "", "#view=config&page=routing");
+    render(<App client={fake({ configuration: vi.fn<Client["configuration"]>().mockResolvedValue({ config: { fingerprint: "abc123def456" }, targets: {}, routes: {} }) })} />);
+    expect(await screen.findByRole("heading", { name: /^Targets/ })).toBeTruthy();
+    expect(nav().getByRole("button", { name: "Routing" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("collapses and expands a group and says whether it is expanded", async () => {
+    render(<App client={fake({})} />);
+    await ready();
+    const observe = nav().getByRole("button", { name: "Observe" });
+    expect(observe.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(observe);
+    expect(observe.getAttribute("aria-expanded")).toBe("false");
+    expect(nav().queryByRole("button", { name: "Quota" })).toBeNull();
+    fireEvent.click(observe);
+    expect(nav().getByRole("button", { name: "Quota" })).toBeTruthy();
+    const twisty = nav().getByRole("button", { name: "Config pages" });
+    fireEvent.click(twisty);
+    expect(twisty.getAttribute("aria-expanded")).toBe("false");
+    expect(nav().queryByRole("button", { name: "Routing" })).toBeNull();
+  });
+
+  it("hides and shows the whole navigation, and keeps the choice only for the visit", async () => {
+    render(<App client={fake({})} />);
+    await ready();
+    const toggle = screen.getByRole("button", { name: "Hide navigation" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(toggle);
+    expect(shell().className).toContain("nav-collapsed");
+    expect(screen.getByRole("button", { name: "Show navigation" }).getAttribute("aria-expanded")).toBe("false");
+    cleanup();
+    render(<App client={fake({})} />);
+    await ready();
+    expect(shell().className).not.toContain("nav-collapsed");
+  });
+
+  it("is a drawer behind a menu button that closes when a view is chosen, on Escape, and on the button, returning focus", async () => {
+    render(<App client={fake({})} />);
+    await ready();
+    const menu = screen.getByRole("button", { name: "Menu" });
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(shell().className).not.toContain("nav-open");
+    fireEvent.click(menu);
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    expect(shell().className).toContain("nav-open");
+    fireEvent.click(nav().getByRole("button", { name: "Quota" }));
+    expect(shell().className).not.toContain("nav-open");
+    expect(document.activeElement).toBe(menu);
+    fireEvent.click(menu);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(shell().className).not.toContain("nav-open");
+    fireEvent.click(menu);
+    fireEvent.click(menu);
+    expect(shell().className).not.toContain("nav-open");
+    expect(document.activeElement).toBe(menu);
+  });
+
+  it("has no navigation on the sign-in screen", async () => {
+    render(<App client={fake({ whoami: () => Promise.reject(new ApiError(401, null, "no")) })} />);
+    await waitFor(() => { expect(screen.queryByText("Connecting…")).toBeNull(); });
+    expect(screen.queryByRole("navigation", { name: "Views" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
   });
 });

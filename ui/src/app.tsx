@@ -14,7 +14,8 @@ import { QueryView } from "./query-view";
 import { QuotaView } from "./quota-view";
 import { SignIn } from "./signin";
 import { TokenEntry } from "./token";
-import { VIEWS, VIEW_LABELS, useView } from "./views";
+import { Nav, useConfigPage, useDrawer } from "./nav";
+import { useView } from "./views";
 
 type Phase =
   | { kind: "checking" }
@@ -38,6 +39,9 @@ export function App(props: { client?: Client; local?: LocalClient }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [view, openView] = useView();
+  const page = useConfigPage();
+  const drawer = useDrawer();
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -144,27 +148,18 @@ export function App(props: { client?: Client; local?: LocalClient }) {
       );
     case "ready":
       return (
-        <div class="shell">
+        <div class={`shell${collapsed ? " nav-collapsed" : ""}${drawer.open ? " nav-open" : ""}`}>
           <header>
+            <button type="button" class="nav-toggle nav-menu" ref={drawer.button} aria-controls="side-nav" aria-expanded={drawer.open} onClick={() => { drawer.setOpen(!drawer.open); }}>Menu</button>
+            <button type="button" class="nav-toggle nav-hide" aria-controls="side-nav" aria-expanded={!collapsed} onClick={() => { setCollapsed(!collapsed); }}>{collapsed ? "Show navigation" : "Hide navigation"}</button>
             <img class="logo" src={badge} alt="" width="28" height="28" />
             <strong>humpyard admin</strong>
             <span class="who">{phase.principal.id}</span>
             <button type="button" onClick={signOut}>Sign out</button>
           </header>
           {notice !== null && <p role="status" class="notice">{notice}</p>}
-          <nav class="views" aria-label="Views">
-            {VIEWS.map((name) => (
-              <button
-                key={name}
-                type="button"
-                class={name === view ? "view-tab current" : "view-tab"}
-                aria-current={name === view ? "page" : undefined}
-                onClick={() => { openView(name); }}
-              >
-                {VIEW_LABELS[name]}
-              </button>
-            ))}
-          </nav>
+          <div class="frame">
+          <Nav view={view} page={page} openView={openView} drawerOpen={drawer.open} closeDrawer={() => { if (drawer.open) drawer.setOpen(false); }} />
           <main>
             {view === "decisions" ? (
               <DecisionsView client={client} onRefused={refused} up={phase.up !== null} />
@@ -182,6 +177,7 @@ export function App(props: { client?: Client; local?: LocalClient }) {
               <UpHome client={client} local={local} info={phase.up} onRefused={refused} onChanged={refused} />
             )}
           </main>
+          </div>
         </div>
       );
     case "setup":

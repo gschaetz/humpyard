@@ -216,7 +216,7 @@ describe("what the page will not do", () => {
     for (const page of ["overview", "routing", "providers", "access"]) {
       at(page);
       const { container, unmount } = show(client(answer(hostile)));
-      await screen.findByRole("navigation", { name: "Config pages" });
+      await screen.findByText(/^Read at /);
       expect(container.querySelector("img")).toBeNull();
       if (page !== "overview") expect(screen.getAllByText(evil, { exact: false }).length).toBeGreaterThan(0);
       unmount();

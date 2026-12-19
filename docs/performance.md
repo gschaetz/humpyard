@@ -716,3 +716,8 @@ new and runs nothing on a timer; no code under `src/`, no new load class. Nothin
 
 Why: `add-ui-config-pages-export` (first step) splits the Config view into pages in `ui/`. It reads the same endpoint once, as before, and sends
 nothing new; no code under `src/`, no new load class. Nothing was measured, because there is nothing new to measure.
+
+## Run 25: the left-hand navigation (2026-12-19)
+
+Why: `add-ui-config-pages-export` (second step) replaces the row of view tabs with a navigation menu in `ui/`. It reads and sends nothing new; no code under
+`src/`, no new load class. Nothing was measured, because there is nothing new to measure.
