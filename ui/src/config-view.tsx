@@ -3,7 +3,7 @@ import { AddTarget, DraftPanel, listsOwnTargets, rightsFor, TargetEditor, whyNot
 import { addIntent, describe, dropIntent, pendingForRoute, pendingForTarget, type Intent } from "./config-edit-model";
 import type { Client } from "./api/client";
 import { timeText, timeZoneId } from "./chart-data";
-import { parseConfig, serialiseConfig, SOURCE_CHOICES, type ConfigQuery } from "./config-query";
+import { PAGES, parseConfig, serialiseConfig, SOURCE_CHOICES, type ConfigPage, type ConfigQuery } from "./config-query";
 import { readConfig, type ConfigModel, type Key, type Limits, type Profile, type Route, type Source, type Target } from "./config-model";
 import { clock } from "./format";
 import { REFRESH_MS } from "./query";
@@ -95,12 +95,45 @@ function Loaded(props: { model: ConfigModel; zone: ConfigQuery["zone"]; reloaded
   );
 }
 
-function Providers(props: { model: ConfigModel }) {
+/** What would not work as the gateway loaded it: a provider that targets use and that has no key, and a route whose pool is empty. */
+function Warnings(props: { model: ConfigModel }) {
+  const used = usedBy(props.model);
+  const noKey = props.model.providers.filter((p) => p.hasKey === false && (used.get(p.name) ?? []).length > 0);
+  const emptyPool = props.model.routes.filter((r) => r.members !== null && r.members.length === 0);
   return (
-    <details class="config-section">
+    <details open class="config-section">
+      <summary><h3>Warnings</h3></summary>
+      {noKey.length === 0 && emptyPool.length === 0 && <p class="muted">Nothing here would stop a request: every provider that targets use has a key, and every route has a pool.</p>}
+      {noKey.length > 0 && (
+        <ul>
+          {noKey.map((p) => <li key={p.name}>Provider {p.name} has no key set, and these targets use it: {list(used.get(p.name) ?? [])}.</li>)}
+        </ul>
+      )}
+      {emptyPool.length > 0 && (
+        <ul>
+          {emptyPool.map((r) => <li key={r.name}>Route {r.name} has an empty pool, so a request to it has nowhere to go.</li>)}
+        </ul>
+      )}
+    </details>
+  );
+}
+
+/** The targets that send to each provider, by name, from the endpoints each target lists. */
+function usedBy(model: ConfigModel): ReadonlyMap<string, string[]> {
+  const by = new Map<string, string[]>();
+  for (const t of model.targets) {
+    for (const e of t.endpoints) by.set(e.provider, [...new Set([...(by.get(e.provider) ?? []), t.name])]);
+  }
+  return by;
+}
+
+function Providers(props: { model: ConfigModel }) {
+  const used = usedBy(props.model);
+  return (
+    <details open class="config-section">
       <summary><h3>Providers ({props.model.providers.length.toString()})</h3></summary>
       <table class="overrides-table config-table">
-        <thead><tr><th>Provider</th><th>Base URL</th><th>API key</th><th>Timeout</th><th>Retries</th><th>Extra headers</th><th>Price source</th><th>Quota source</th></tr></thead>
+        <thead><tr><th>Provider</th><th>Base URL</th><th>API key</th><th>Timeout</th><th>Retries</th><th>Extra headers</th><th>Price source</th><th>Quota source</th><th>Used by</th></tr></thead>
         <tbody>
           {props.model.providers.map((p) => (
             <tr key={p.name}>
@@ -112,6 +145,7 @@ function Providers(props: { model: ConfigModel }) {
               <td data-label="Extra headers">{list(p.headerNames)}</td>
               <td data-label="Price source">{show(p.priceSource)}</td>
               <td data-label="Quota source">{show(p.quotaSource)}</td>
+              <td data-label="Used by">{list(used.get(p.name) ?? [])}</td>
             </tr>
           ))}
         </tbody>
@@ -271,7 +305,7 @@ function keyLine(k: Key): string {
 
 function Keys(props: { model: ConfigModel }) {
   return (
-    <details class="config-section">
+    <details open class="config-section">
       <summary><h3>Keys ({props.model.keys.length.toString()})</h3></summary>
       <table class="overrides-table config-table">
         <thead><tr><th>Key</th><th>May use</th><th>Over budget</th><th>Limits</th><th>Rate</th><th>Profile</th><th>Actor</th><th>Owner</th><th>Reads config</th></tr></thead>
@@ -302,7 +336,7 @@ function profileLine(p: Profile): string {
 function Who(props: { model: ConfigModel }) {
   const { profiles, actors, credentials, selectors } = props.model;
   return (
-    <details class="config-section">
+    <details open class="config-section">
       <summary><h3>Profiles, actors and admin credentials</h3></summary>
       <h4>Profiles ({profiles.length.toString()})</h4>
       {profiles.length === 0 ? <p class="muted">No profile is defined.</p> : (
@@ -364,6 +398,8 @@ function Who(props: { model: ConfigModel }) {
  * reads. The API omits every secret and the page shows only the fields `readConfig` names (a provider's key is "set" or "not
  * set", never shown), and every string from the gateway is rendered as text. The target filter is applied here and never sent.
  */
+const PAGE_LABELS: Readonly<Record<ConfigPage, string>> = { overview: "Overview", routing: "Routing", providers: "Providers", access: "Access" };
+
 interface Editing {
   add: (intent: Intent) => void;
   drop: (intent: Intent) => void;
@@ -429,16 +465,36 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
       )}
       {data !== null && (
         <div class={failure === null ? "" : "stale"}>
-          <Loaded model={data.value} zone={query.zone} reloadedAt={reloaded ? data.value.loaded.loadedAtMs : null} />
-          <Providers model={data.value} />
           {data.value.loaded.fingerprint !== "" && rights.edit && (
             <DraftPanel client={props.client} model={data.value} rights={rights} draft={draft} setDraft={setDraft} refreshNow={read.refreshNow} onRefused={props.onRefused} />
           )}
-          {!rights.edit && <p class="muted">Editing the configuration needs a credential with the config scope; this one can only read it.</p>}
-          <Targets model={data.value} query={query} onChange={change} edit={editing} />
-          <Routes model={data.value} edit={editing} />
-          <Keys model={data.value} />
-          <Who model={data.value} />
+          <nav class="config-pages" aria-label="Config pages">
+            {PAGES.map((name) => (
+              <button key={name} type="button" class={name === query.page ? "view-tab current" : "view-tab"} aria-current={name === query.page ? "page" : undefined} onClick={() => { change({ page: name }); }}>
+                {PAGE_LABELS[name]}
+              </button>
+            ))}
+          </nav>
+          {query.page === "overview" && (
+            <>
+              <Loaded model={data.value} zone={query.zone} reloadedAt={reloaded ? data.value.loaded.loadedAtMs : null} />
+              <Warnings model={data.value} />
+            </>
+          )}
+          {query.page === "routing" && (
+            <>
+              {!rights.edit && <p class="muted">Editing the configuration needs a credential with the config scope; this one can only read it.</p>}
+              <Targets model={data.value} query={query} onChange={change} edit={editing} />
+              <Routes model={data.value} edit={editing} />
+            </>
+          )}
+          {query.page === "providers" && <Providers model={data.value} />}
+          {query.page === "access" && (
+            <>
+              <Keys model={data.value} />
+              <Who model={data.value} />
+            </>
+          )}
           <p class="muted">Read at {clock(data.at)}. This is what the gateway loaded, not the file; compare the fingerprint with the one for your configuration.</p>
         </div>
       )}

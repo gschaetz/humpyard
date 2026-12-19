@@ -259,6 +259,12 @@ service, so it needs no preview. The list refreshes after either action.
 
 ## The Config view
 
+The view has four pages, chosen by a row of buttons under the draft panel and kept in the address (`#view=config&page=routing`, and the other values
+`overview`, `providers` and `access`; any other value opens the Overview). **Overview** has what was loaded and warnings: a provider that targets
+use and that has no key set, and a route whose pool is empty. **Routing** has the targets and the routes, and the edit controls. **Providers**
+lists each provider with the targets that use it. **Access** has keys, profiles, actors and admin credentials. Changing page reads nothing again
+and keeps the draft.
+
 `#view=config` shows what the running gateway loaded, from `GET /admin/v1/config` with the `read` scope the page already holds. With a
 credential that also holds the `config` scope it can draft, review and, where the gateway allows, apply a few edits to the configuration file
 ([below](#editing-the-configuration-from-the-page)); with `read` alone it only reads. The API omits every secret and the page shows only the fields it reads, so a provider's API key is

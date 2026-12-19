@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, parseConfig, serialiseConfig } from "./config-query";
 describe("the config query in the fragment", () => {
   it("reads what it knows and defaults the rest", () => {
     expect(parseConfig("")).toEqual(DEFAULT_CONFIG);
-    expect(parseConfig("#view=config&q=kilocode&source=generated&zone=utc")).toEqual({ q: "kilocode", source: "generated", zone: "utc" });
+    expect(parseConfig("#view=config&q=kilocode&source=generated&zone=utc")).toEqual({ ...DEFAULT_CONFIG, q: "kilocode", source: "generated", zone: "utc" });
   });
 
   it("drops a filter that is hostile or too long, and a source or zone not on the list", () => {
@@ -29,8 +29,33 @@ describe("the config query in the fragment", () => {
 
   it("writes only what differs from the defaults, and reads back what it wrote", () => {
     expect(serialiseConfig(DEFAULT_CONFIG)).toBe("view=config");
-    for (const query of [{ q: "kilo", source: "any", zone: "local" }, { q: "", source: "override", zone: "local" }, { q: "a b", source: "file", zone: "utc" }] as const) {
+    for (const query of [
+      { ...DEFAULT_CONFIG, q: "kilo" },
+      { ...DEFAULT_CONFIG, source: "override" },
+      { ...DEFAULT_CONFIG, q: "a b", source: "file", zone: "utc" },
+      { ...DEFAULT_CONFIG, page: "routing", route: "tag:coding" },
+      { ...DEFAULT_CONFIG, page: "access" },
+    ] as const) {
       expect(parseConfig(serialiseConfig(query))).toEqual(query);
     }
+  });
+
+  it("reads the page and the route only from a fragment that names this view", () => {
+    expect(parseConfig("view=config&page=routing&route=fast")).toMatchObject({ page: "routing", route: "fast" });
+    for (const page of ["providers", "access", "overview"]) expect(parseConfig(`view=config&page=${page}`).page).toBe(page);
+    expect(parseConfig("page=routing&route=fast")).toMatchObject({ page: "overview", route: "" });
+    expect(parseConfig("view=flow&page=routing&route=fast")).toMatchObject({ page: "overview", route: "" });
+  });
+
+  it("drops a page that is not one of the four and a route that is not a plausible name", () => {
+    for (const page of ["Routing", "keys", "<b>", "routing&x=1", ""]) expect(parseConfig(`view=config&page=${encodeURIComponent(page)}`).page).toBe("overview");
+    for (const route of ["<img src=x onerror=alert(1)>", "a".repeat(65), `a"b`, "line\nbreak"]) {
+      expect(parseConfig(`view=config&page=routing&route=${encodeURIComponent(route)}`).route).toBe("");
+    }
+  });
+
+  it("writes the route only on the Routing page", () => {
+    expect(serialiseConfig({ ...DEFAULT_CONFIG, page: "providers", route: "fast" })).toBe("view=config&page=providers");
+    expect(serialiseConfig({ ...DEFAULT_CONFIG, page: "routing", route: "fast" })).toBe("view=config&page=routing&route=fast");
   });
 });
