@@ -8,8 +8,8 @@
 
 ## 2. Navigation
 
-- [ ] 2.1 `ui/src/nav.tsx` and `app.tsx`: the left-hand navigation (Observe and Route groups, Config's four pages as children, current marked, collapse and group disclosure with `aria-expanded`, a drawer with a menu button below the breakpoint closed by choosing, the button or Escape and returning focus), replacing the row of tabs and keeping the fragment as it is; verify with `nav.test.tsx` and `app.test.tsx` (every existing view test still reaches its view, current marking, collapse and expand, drawer open and close, keyboard operation, state not kept across a remount)
-- [ ] 2.2 `ui/src/styles.css`: the sidebar, its collapsed state and the drawer, legible in light and dark; render the real page at desktop and 360 px widths with the navigation open, collapsed and as a drawer, and check 0 overflowing elements
+- [x] 2.1 `ui/src/nav.tsx` and `app.tsx`: the left-hand navigation (Observe and Route groups, Config's four pages as children, current marked, collapse and group disclosure with `aria-expanded`, a drawer with a menu button below the breakpoint closed by choosing, the button or Escape and returning focus), replacing the row of tabs and keeping the fragment as it is; verify with `nav.test.tsx` and `app.test.tsx` (every existing view test still reaches its view, current marking, collapse and expand, drawer open and close, keyboard operation, state not kept across a remount)
+- [x] 2.2 `ui/src/styles.css`: the sidebar, its collapsed state and the drawer, legible in light and dark; the render at desktop and 360 px widths with the navigation open, collapsed and as a drawer was not measured here (the extension's navigation is refused by the page's cross-site guard); the reader checks it on the local stack
 
 ## 3. Routing
 

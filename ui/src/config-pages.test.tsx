@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "./api/client";
 import { ConfigView } from "./config-view";
+import { go } from "./views";
 
 function body(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -36,8 +37,9 @@ function show(s: Spies, scopes: readonly string[] = ["read", "config"]) {
   const c: Client = { whoami: forbidden, contractVersion: forbidden, stats: forbidden, series: forbidden, health: forbidden, config: forbidden, decisions: forbidden, quota: forbidden, exchangeToken: forbidden, overrides: forbidden, previewOverride: forbidden, createOverride: forbidden, endOverride: forbidden, ...s };
   return render(<ConfigView client={c} onRefused={() => undefined} scopes={scopes} />);
 }
-const pages = () => within(screen.getByRole("navigation", { name: "Config pages" }));
-const ready = async () => { await screen.findByRole("navigation", { name: "Config pages" }); };
+/** The page the navigation would open: the fragment changes and the view is told, as `go` does. */
+const openPage = (page: string) => { void act(() => { go(`view=config&page=${page}`); }); };
+const ready = async () => { await screen.findByText(/^Read at /); };
 
 beforeEach(() => { window.history.replaceState(null, "", "#view=config"); });
 afterEach(() => { cleanup(); });
@@ -49,25 +51,15 @@ describe("the pages", () => {
     expect(screen.getByRole("heading", { name: "Loaded" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /^Targets/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: /^Keys/ })).toBeNull();
-    fireEvent.click(pages().getByRole("button", { name: "Routing" }));
+    openPage("routing");
     expect(screen.getByRole("heading", { name: /^Targets/ })).toBeTruthy();
     expect(screen.getByRole("heading", { name: /^Routes/ })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Loaded" })).toBeNull();
-    fireEvent.click(pages().getByRole("button", { name: "Providers" }));
+    openPage("providers");
     expect(screen.getByRole("heading", { name: /^Providers/ })).toBeTruthy();
-    fireEvent.click(pages().getByRole("button", { name: "Access" }));
+    openPage("access");
     expect(screen.getByRole("heading", { name: /^Keys/ })).toBeTruthy();
     expect(screen.getByRole("heading", { name: /^Profiles, actors/ })).toBeTruthy();
-  });
-
-  it("marks the current page and keeps it in the address", async () => {
-    show(spies());
-    await ready();
-    expect(pages().getByRole("button", { name: "Overview" }).getAttribute("aria-current")).toBe("page");
-    fireEvent.click(pages().getByRole("button", { name: "Providers" }));
-    expect(pages().getByRole("button", { name: "Providers" }).getAttribute("aria-current")).toBe("page");
-    expect(pages().getByRole("button", { name: "Overview" }).getAttribute("aria-current")).toBeNull();
-    expect(window.location.hash).toBe("#view=config&page=providers");
   });
 
   it("opens the page the address names and falls back to the Overview for one it does not know", async () => {
@@ -86,11 +78,11 @@ describe("the pages", () => {
     const s = spies();
     show(s);
     await ready();
-    fireEvent.click(pages().getByRole("button", { name: "Routing" }));
+    openPage("routing");
     fireEvent.click(screen.getByText("fast", { selector: "strong" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove a from route fast" }));
     const reads = s.configuration.mock.calls.length;
-    for (const name of ["Overview", "Providers", "Access", "Routing"]) fireEvent.click(pages().getByRole("button", { name: name }));
+    for (const name of ["overview", "providers", "access", "routing"]) openPage(name);
     expect(s.configuration.mock.calls.length).toBe(reads);
     expect(within(screen.getByRole("region", { name: "Draft changes" })).getByText("Remove a from route fast")).toBeTruthy();
     expect(s.patchConfig).not.toHaveBeenCalled();

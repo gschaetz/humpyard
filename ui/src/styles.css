@@ -145,8 +145,30 @@ details > summary { cursor: pointer; padding: 0.4rem 0; }
 @media (max-width: 480px) { .settings { font-size: 12px; } }
 
 /* Views: the tab strip, the quota windows and the decision list and detail (ADR 0041). */
-.views { display: flex; gap: 0.4rem; padding: 0.4rem 16px 0; flex-wrap: wrap; }
-.view-tab.current { font-weight: 600; border-bottom: 2px solid currentColor; }
+/* The left-hand navigation (add-ui-config-pages-export). Wide: a column that "Hide navigation" removes. Narrow: a drawer behind "Menu". */
+.frame { display: flex; align-items: flex-start; }
+.frame > main { flex: 1; min-width: 0; }
+.sidenav { flex: none; width: 13rem; padding: 0.6rem 0.6rem 1rem; border-right: 1px solid var(--line); min-height: calc(100vh - 3rem); box-sizing: border-box; }
+.sidenav ul { list-style: none; margin: 0 0 0.4rem; padding: 0; }
+.sidenav .nav-pages { margin: 0.1rem 0 0.2rem 0.9rem; }
+.nav-group { display: block; width: 100%; text-align: left; border: 0; padding: 0.3rem 0.3rem; margin-top: 0.4rem; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.nav-group::after { content: " ▾"; }
+.nav-group[aria-expanded="false"]::after { content: " ▸"; }
+.nav-item { display: block; width: 100%; text-align: left; border: 0; border-radius: 6px; padding: 0.35rem 0.5rem; }
+.nav-item.current { font-weight: 600; background: color-mix(in srgb, currentColor 10%, transparent); }
+.nav-item:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.nav-row { display: flex; gap: 0.2rem; }
+.nav-row .nav-item { flex: 1; }
+.nav-twisty { border: 0; padding: 0.35rem 0.5rem; }
+.nav-toggle { padding: 0.25rem 0.6rem; }
+.nav-menu { display: none; }
+.nav-collapsed .sidenav { display: none; }
+@media (max-width: 40rem) {
+  .nav-menu { display: inline-block; }
+  .nav-hide { display: none; }
+  .sidenav, .nav-collapsed .sidenav { display: none; position: fixed; z-index: 10; top: 3rem; bottom: 0; left: 0; width: min(80vw, 16rem); background: var(--bg); overflow-y: auto; box-shadow: 0 0 12px rgba(0, 0, 0, 0.35); }
+  .nav-open .sidenav { display: block; }
+}
 .windows { list-style: none; margin: 0.25rem 0; padding: 0; display: grid; gap: 0.5rem; }
 .windows li { display: grid; grid-template-columns: 6rem minmax(6rem, 14rem) 5rem 1fr; gap: 0.5rem; align-items: center; }
 .windows progress { width: 100%; }
@@ -271,5 +293,3 @@ button.pick[aria-pressed="true"] { text-decoration: underline; color: var(--acce
 .config-pending-row > td:first-child { border-left: 3px solid #d89a1e; }
 .config-note { min-height: 1.2em; margin: 0.3em 0; }
 
-/* The Config view's pages (add-ui-config-pages-export). A left-hand navigation replaces this row later. */
-.config-pages { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.6rem 0; }

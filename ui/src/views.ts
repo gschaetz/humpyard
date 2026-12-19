@@ -23,6 +23,15 @@ export function viewFragment(view: ViewName): string {
   return view === "models" ? "" : `view=${view}`;
 }
 
+/**
+ * Sets the fragment without adding a history entry and tells whoever reads it (the views, the navigation): `replaceState` raises
+ * no `hashchange` of its own. `fragment` has no leading `#`.
+ */
+export function go(fragment: string): void {
+  window.history.replaceState(null, "", `#${fragment}`);
+  window.dispatchEvent(new Event("hashchange"));
+}
+
 /** The view in the fragment, and a way to open another. Opening a view starts it from its own defaults. */
 export function useView(): [ViewName, (view: ViewName) => void] {
   const [view, setView] = useState<ViewName>(() => parseView(window.location.hash));
@@ -32,7 +41,7 @@ export function useView(): [ViewName, (view: ViewName) => void] {
     return () => { window.removeEventListener("hashchange", onHash); };
   }, []);
   const open = (next: ViewName) => {
-    window.history.replaceState(null, "", `#${viewFragment(next)}`);
+    go(viewFragment(next));
     setView(next);
   };
   return [view, open];
