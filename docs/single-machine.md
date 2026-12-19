@@ -41,7 +41,7 @@ Press Ctrl-C to stop. The gateway is stopped with `up`.
 
 ## What the page shows
 
-Three views, chosen by the tabs at the top: **Models** (the first-run home and the savings comparison), **Decisions** (why each
+Three views, chosen from the navigation on the left: **Models** (the first-run home and the savings comparison), **Decisions** (why each
 request went where it did, with the failed attempts) and **Quota** (each provider's usage windows, where it names a quota
 source). See [the admin GUI](admin-gui.md#the-decisions-view).
 

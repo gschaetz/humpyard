@@ -47,7 +47,7 @@ Section headers use quoted keys always, and every string is written with TOML ba
 | The page writes the gateway's file | the page has no call to the write endpoint | a test that fails any `writeConfig` call across the whole flow |
 | A page or route parameter in the fragment injects a name or reaches the gateway | both are matched against fixed names and the gateway's own listed routes, else dropped; neither is sent | `config-query.test.ts` |
 | A download name or type is chosen by the data | fixed file name, `text/plain` | `config-edit.test.tsx` |
-| The drawer traps or loses focus, or cannot be closed from the keyboard | a menu button with `aria-expanded`, Escape and choosing an item close it and focus returns to the button | `nav.test.tsx` |
+| The drawer traps or loses focus, or cannot be closed from the keyboard | a menu button with `aria-expanded`, Escape and choosing an item close it and focus returns to the button | `app.test.tsx` (`the navigation`) |
 | The pages hide a warning that mattered before | the warnings are derived from the same read and tested | `config-pages.test.tsx` |
 
 No threat is left without a mitigation.
