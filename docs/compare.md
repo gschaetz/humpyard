@@ -24,7 +24,7 @@ generally built for, not a feature checklist. Check their current docs before de
 | Keys and budgets | hashed virtual keys in config, daily and monthly caps, per-request ceiling | virtual keys and budgets, usually in a database | account credits |
 | Usage record | SQLite ledger, one row per decision with attempts and fallbacks | spend logs, with the auto router's decision and cause in the metadata | dashboard |
 | Your prompts leave your network | only to the providers you configure | only to the providers you configure | also through the router |
-| Admin UI | not yet ([planned](roadmap.md#planned-the-operator-surface)) | yes | yes |
+| Admin UI | yes: models, decisions, quota, flow, overrides and a config view with check and TOML export ([the admin GUI](admin-gui.md)); smaller than LiteLLM's | yes | yes |
 
 ## Compared with LiteLLM's auto routing
 
@@ -62,7 +62,7 @@ November 2026; it is marked beta there, so expect it to move.
 
 - You need **dozens of provider integrations with their own request formats**. humpyard talks to
   OpenAI-compatible and Anthropic-compatible endpoints.
-- You want a **finished admin UI today**. Keys and routes are config in humpyard; a GUI is planned.
+- You want a **full management UI today**. humpyard's admin page shows models, decisions, quota, flow and config and sets temporary overrides, but keys and routes stay config in a file; the page checks routing edits and exports them as TOML for you to put in the file.
 - You want **someone else to run it and bill you once**. A hosted router does that.
 - You want a **built-in difficulty scorer that needs no model call**. LiteLLM's heuristic scorer does that;
   humpyard's difficulty routing uses a judge model or tool-result signals.

@@ -20,6 +20,8 @@ export NVIDIA_API_KEY=...      # or GROQ_API_KEY or OPENROUTER_API_KEY, or paste
 humpyard up
 ```
 
+The config file stays the source of truth: the admin page checks a few routing edits and exports them as TOML for you to put in the file, and sets temporary overrides.
+
 `humpyard up` writes a first config, starts the gateway and the [admin GUI](admin-gui.md) together, and opens the GUI already
 signed in. The page shows copy-paste settings for Claude Code and Codex, a button that sends a test request, and, once
 traffic flows, what it cost against what it would have cost. Everything stays on `127.0.0.1`. Claude Code sends large
