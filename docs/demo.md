@@ -9,7 +9,7 @@ cost from the gateway's own ledger.
 ## Run it
 
 You need `python3`, `jq` and a humpyard binary (from the
-[releases](https://github.com/gschaetz/humpyard/releases), or `cargo build --release`):
+[releases](https://github.com/gschaetz/humpyard/releases); a plain `cargo build --release` works for this demo but has no admin page):
 
 ```sh
 git clone https://github.com/gschaetz/humpyard && cd humpyard

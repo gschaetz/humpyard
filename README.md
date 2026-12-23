@@ -74,12 +74,14 @@ The full comparison, including where the others win: [humpyard.dev/compare](http
 ## Quick start
 
 **On one machine**, the fastest way is one command. Download a binary from the
-[releases](https://github.com/gschaetz/humpyard/releases) (or `cargo build --release`), then:
+[releases](https://github.com/gschaetz/humpyard/releases) (or build it yourself, see below), then:
 
 ```sh
 export GROQ_API_KEY=...        # optional: you can paste the key into the page instead
 humpyard up
 ```
+
+Groq's free tier rejects the large requests Claude Code sends, so a first agent turn can fail there even though the gateway is fine. For Claude Code use another provider (`NVIDIA_API_KEY` or `OPENROUTER_API_KEY`); Groq is fine for small requests and the demo. Building it yourself: `cd ui && npm ci --ignore-scripts && npm run build && cd ..`, then `cargo build --release --features ui`. A plain `cargo build --release` has no admin page and serves a placeholder.
 
 It writes a first config if you have none, starts the gateway and the admin GUI together, and opens the GUI already
 signed in, with copy-paste settings for Claude Code, Codex and others. Everything listens on `127.0.0.1`. Details and the
@@ -111,7 +113,7 @@ some. No keys and no network? [Try the demo](https://humpyard.dev/demo/) first.
 
 No Docker? Download a binary from the [releases](https://github.com/gschaetz/humpyard/releases)
 (check it against `SHA256SUMS`; on macOS a browser-downloaded binary may need
-`xattr -d com.apple.quarantine humpyard`), or `cargo build --release`, then
+`xattr -d com.apple.quarantine humpyard`), or `cargo build --release` (serve works, but it has no admin page), then
 `humpyard serve --config quickstart.toml`. That config listens on all interfaces because it is meant
 for the container, so set `listen = "127.0.0.1:8080"` if the machine is on a shared network. A fuller
 starting config, with failover across two providers, is in [examples/config.toml](examples/config.toml).
