@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addIntent, describe as words, dropIntent, parseQuality, parseStrengths, pendingForRoute, pendingForTarget, routesListing, toEdits, type Intent } from "./config-edit-model";
+import { addIntent, describe as words, dropIntent, explainRefusal, parseQuality, parseStrengths, pendingForRoute, pendingForTarget, routesListing, toEdits, type Intent } from "./config-edit-model";
 import { readConfig } from "./config-model";
 
 const model = readConfig({
@@ -155,5 +155,44 @@ describe("removing a target from the file", () => {
   });
   it("says in words that a line was added by the removal", () => {
     expect(words(fromFast)).toBe("Remove a from route fast, because it is removed from the file");
+  });
+});
+
+describe("explaining a refusal from the draft", () => {
+  const em = readConfig({
+    targets: { "free-fast": { source: "file" }, other: { source: "file" } },
+    routes: {
+      cheap: { type: "fallback", source: "file", targets: ["free-fast", "other"] },
+      auto: { type: "fallback", source: "file", targets: ["free-fast"] },
+      deep: { type: "fallback", source: "file", targets: ["other"] },
+    },
+  });
+  const rd: Intent = { kind: "remove_definition", target: "free-fast" };
+  const message = "invalid config: route `auto` names unknown target `free-fast`";
+
+  it("says every route that still lists a target the draft removes from the file, not only the one the gateway named", () => {
+    const r = explainRefusal(message, [rd], em);
+    expect(r.lines).toEqual([
+      "free-fast is still listed in route auto, and the draft removes it from the file.",
+      "free-fast is still listed in route cheap, and the draft removes it from the file.",
+    ]);
+    expect(r.causes).toEqual([rd]);
+  });
+  it("does not name a route the draft already takes it out of", () => {
+    const r = explainRefusal(message, [rd, { kind: "remove_target", route: "cheap", target: "free-fast" }], em);
+    expect(r.lines).toEqual(["free-fast is still listed in route auto, and the draft removes it from the file."]);
+  });
+  it("adds the draft's own line for a name it touches, and nothing for a name it does not", () => {
+    const q: Intent = { kind: "quality", target: "other", quality: 0.4 };
+    expect(explainRefusal("route `deep` has no target", [{ kind: "add_target", route: "deep", target: "other" }, q], em)).toEqual({
+      lines: ["The draft has: Add other to route deep."],
+      causes: [{ kind: "add_target", route: "deep", target: "other" }],
+    });
+    expect(explainRefusal("route `zzz` has no target `yyy`", [rd, q], em)).toEqual({ lines: [], causes: [] });
+    expect(explainRefusal("a message with no names", [rd], em)).toEqual({ lines: [], causes: [] });
+  });
+  it("uses only names in backticks, exactly", () => {
+    expect(explainRefusal("route auto names unknown target free-fast", [rd], em).lines).toEqual([]);
+    expect(explainRefusal("`free-fast ` and `Free-fast`", [rd], em).lines).toEqual([]);
   });
 });
