@@ -12,7 +12,7 @@
 
 ## 3. The Changes bar
 
-- [ ] 3.1 `ui/src/config-edit.tsx`, `config-view.tsx`, `styles.css`: `DraftBar` on every Config page, sticky, with the count, a polite live state, Export (the TOML, Copy and Download in the bar, only for a current successful check with a change), Check again, and Discard; `DraftLines` on the Routing page; no bar for an empty draft and one line saying where to start; the Check button and its stale notice removed; verify with `config-edit.test.tsx` and `config-pages.test.tsx` (each spec scenario, the bar on another page, Export absent for a refused or stale result, no `writeConfig` call in any flow, text shown as text); the render at desktop and 360 px was not measured by the extension (its navigation is refused by the page's cross-site guard), so the reader checks it on the local stack
+- [x] 3.1 `ui/src/config-edit.tsx`, `config-view.tsx`, `styles.css`: `DraftBar` on every Config page, sticky, with the count, a polite live state, Export (the TOML, Copy and Download in the bar, only for a current successful check with a change), Check again, and Discard; `DraftLines` on the Routing page; no bar for an empty draft and one line saying where to start; the Check button and its stale notice removed; verify with `config-edit.test.tsx` and `config-pages.test.tsx` (each spec scenario, the bar on another page, Export absent for a refused or stale result, no `writeConfig` call in any flow, text shown as text); the render at desktop and 360 px was not measured by the extension (its navigation is refused by the page's cross-site guard), so the reader checks it on the local stack
 
 ## 4. Measure, document, finish
 

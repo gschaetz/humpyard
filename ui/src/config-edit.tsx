@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import type { Client } from "./api/client";
 import type { ConfigModel, Route, Target } from "./config-model";
 import { toToml } from "./config-export";
-import { useDraftCheck } from "./use-draft-check";
+import { useDraftCheck, type CheckState } from "./use-draft-check";
 import { describe, explainRefusal, listsOwnTargets, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
 
 /** What the page may do with the configuration, from the scopes of the credential signed in. Checking a draft needs `config`; nothing is written. */
@@ -102,33 +102,57 @@ export function TargetEditor(props: { target: Target; draft: readonly Intent[]; 
 /** The name the exported text is downloaded as: fixed, so nothing from the gateway chooses it. */
 export const EXPORT_FILE = "humpyard-config-changes.toml";
 
+/** What the page knows about the draft: its edits, whether they were checked and what the gateway said, and the lines a refusal is about. */
+export interface DraftFlow {
+  edits: ReturnType<typeof toEdits>;
+  fingerprint: string;
+  state: CheckState;
+  checkAgain: () => void;
+  /** Sentences added to a refusal from the draft, and the draft's lines they are about. */
+  why: { lines: string[]; causes: Intent[] };
+}
+
 /**
- * The draft, its check and its export. Nothing is sent while the reader is choosing; once the draft has stayed the same for a
+ * The draft's check (`useDraftCheck`): nothing is sent while the reader is choosing; once the draft has stayed the same for a
  * moment it is sent, once, with the fingerprint the page read, to the patch endpoint, which says whether the result loads or
- * refuses it in its own words (`useDraftCheck`; it shows no diff). A result stands only for the draft and fingerprint it was made
- * for, and Export is offered only for one that stands. The page never writes the gateway's file. On a page other than Routing
- * the draft is a bar (the count and the buttons) and on Routing it also lists its lines.
+ * refuses it in its own words. It shows no diff. A result stands only for the draft and fingerprint it was made for, and Export
+ * is offered only for one that stands. The page never writes the gateway's file.
  */
-export function DraftPanel(props: {
-  client: Client;
-  model: ConfigModel;
-  draft: readonly Intent[];
-  setDraft: (draft: Intent[]) => void;
-  refreshNow: () => void;
-  onRefused: () => void;
-  /** The bar only, without the lines. */
-  compact: boolean;
-}) {
-  const { model, draft } = props;
-  const fingerprint = model.loaded.fingerprint;
-  const edits = toEdits(draft, model);
-  const { state, checkAgain } = useDraftCheck({ client: props.client, fingerprint, edits, onRefused: props.onRefused, refreshNow: props.refreshNow });
+export function useDraftFlow(args: { client: Client; model: ConfigModel | null; draft: readonly Intent[]; refreshNow: () => void; onRefused: () => void }): DraftFlow {
+  const { model, draft } = args;
+  const fingerprint = model?.loaded.fingerprint ?? "";
+  const edits = model === null ? [] : toEdits(draft, model);
+  const { state, checkAgain } = useDraftCheck({ client: args.client, fingerprint, edits, onRefused: args.onRefused, refreshNow: args.refreshNow });
+  const why = model !== null && state.kind === "refused" && state.aboutDraft ? explainRefusal(state.message, draft, model) : { lines: [], causes: [] };
+  return { edits, fingerprint, state, checkAgain, why };
+}
+
+/** What the check says, in a few words, for the bar's status line. */
+function statusText(flow: DraftFlow): string {
+  const { state, edits } = flow;
+  switch (state.kind) {
+    case "idle": return edits.length === 0 ? "These lines leave the file as it is." : "";
+    case "waiting":
+    case "checking": return "Checking…";
+    case "loads": return state.patch.changed ? "The gateway checked this against the file it has loaded, and the result loads." : "This draft changes nothing in the file.";
+    case "refused": return state.aboutDraft ? "The gateway would not load this." : "The draft could not be checked.";
+  }
+}
+
+/**
+ * The draft's bar, the same on every Config page and kept in view while the page scrolls: how many changes, what the check
+ * says, Export when the check is current, and Discard. Export opens the changes as TOML in the bar with Copy and Download. With
+ * an empty draft there is no bar.
+ */
+export function DraftBar(props: { draft: readonly Intent[]; flow: DraftFlow; onDiscard: () => void }) {
+  const { draft, flow } = props;
+  const { state, edits, fingerprint, why } = flow;
+  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  if (draft.length === 0) return null;
 
-  const changeDraft = (next: Intent[]) => { props.setDraft(next); setCopied(null); };
-  const text = state.kind === "loads" && state.patch.changed ? toToml(edits, fingerprint) : "";
-  const why = state.kind === "refused" && state.aboutDraft ? explainRefusal(state.message, draft, model) : { lines: [], causes: [] };
-
+  const exportable = state.kind === "loads" && state.patch.changed;
+  const text = exportable ? toToml(edits, fingerprint) : "";
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -147,57 +171,50 @@ export function DraftPanel(props: {
   };
 
   return (
-    <section class="config-draft" aria-label="Draft changes">
-      <h3>Draft changes</h3>
-      {draft.length === 0 ? (
-        <p class="muted">Nothing is drafted. Choose a change on the Routing page; the page checks it for you once you stop.</p>
-      ) : (
-        <>
-          {props.compact ? (
-            <p>{draft.length.toString()} {draft.length === 1 ? "change" : "changes"} in the draft; the lines are on the Routing page.</p>
-          ) : (
-            <ul>
-              {draft.map((d, i) => (
-                <li key={`${describe(d)}-${i.toString()}`} class={why.causes.includes(d) ? "config-cause" : undefined}>
-                  {describe(d)}{why.causes.includes(d) && <> <span class="config-mark">causes the refusal</span></>}{" "}
-                  <button type="button" onClick={() => { changeDraft(draft.filter((x) => x !== d)); }}>Drop</button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p class="config-edit-row">
-            <button type="button" onClick={() => { changeDraft([]); }}>Discard the draft</button>
-            {state.kind === "refused" && !state.aboutDraft && <button type="button" onClick={checkAgain}>Check again</button>}
-          </p>
-          {state.kind === "idle" && edits.length === 0 && <p class="muted">These lines leave the file as it is.</p>}
-          {edits.length > MAX_EDITS && <p role="alert" class="error">A request carries at most {MAX_EDITS.toString()} edits; drop some lines.</p>}
-        </>
-      )}
-      <p role="status" class="muted config-check-state">{state.kind === "waiting" || state.kind === "checking" ? "Checking…" : ""}</p>
+    <section class="config-bar" aria-label="Draft changes">
+      <p class="config-bar-row">
+        <strong>{draft.length.toString()} {draft.length === 1 ? "change" : "changes"}</strong>
+        <span role="status" class="config-check-state">{statusText(flow)}</span>
+        {exportable && <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setCopied(null); }}>{open ? "Hide export" : "Export"}</button>}
+        {state.kind === "refused" && !state.aboutDraft && <button type="button" onClick={flow.checkAgain}>Check again</button>}
+        <button type="button" onClick={() => { setOpen(false); setCopied(null); props.onDiscard(); }}>Discard the draft</button>
+      </p>
+      {edits.length > MAX_EDITS && <p role="alert" class="error">A request carries at most {MAX_EDITS.toString()} edits; drop some lines.</p>}
       {state.kind === "refused" && (
         <div role="alert" class="error">
           <p>{state.message}</p>
           {why.lines.map((l) => <p key={l}>{l}</p>)}
         </div>
       )}
-      {state.kind === "loads" && (
+      {exportable && open && (
         <div class="config-review">
-          {!state.patch.changed ? (
-            <p>This draft changes nothing in the file.</p>
-          ) : (
-            <>
-              <p>The gateway checked this against the file it has loaded, and the result loads.</p>
-              <p>These are the changes to make in your configuration source (the file, or what renders it). The gateway's own file has not been changed.</p>
-              <pre class="config-diff" aria-label="Changes as TOML">{text}</pre>
-              <p class="config-edit-row">
-                <button type="button" onClick={() => { void copy(); }}>Copy</button>
-                <button type="button" onClick={download}>Download</button>
-                {copied !== null && <span role="status" class="muted">{copied}</span>}
-              </p>
-            </>
-          )}
+          <p>These are the changes to make in your configuration source (the file, or what renders it). The gateway's own file has not been changed.</p>
+          <pre class="config-diff" aria-label="Changes as TOML">{text}</pre>
+          <p class="config-edit-row">
+            <button type="button" onClick={() => { void copy(); }}>Copy</button>
+            <button type="button" onClick={download}>Download</button>
+            {copied !== null && <span role="status" class="muted">{copied}</span>}
+          </p>
         </div>
       )}
+    </section>
+  );
+}
+
+/** The draft's lines in words, each with Drop, on the Routing page; a line a refusal is about is marked. With an empty draft, where to start. */
+export function DraftLines(props: { draft: readonly Intent[]; causes: readonly Intent[]; onDrop: (line: Intent) => void }) {
+  if (props.draft.length === 0) return <p class="muted">Nothing is drafted. Choose a change below; the page checks it for you once you stop.</p>;
+  return (
+    <section class="config-draft" aria-label="Draft lines">
+      <h3>Draft changes</h3>
+      <ul>
+        {props.draft.map((d, i) => (
+          <li key={`${describe(d)}-${i.toString()}`} class={props.causes.includes(d) ? "config-cause" : undefined}>
+            {describe(d)}{props.causes.includes(d) && <> <span class="config-mark">causes the refusal</span></>}{" "}
+            <button type="button" onClick={() => { props.onDrop(d); }}>Drop</button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

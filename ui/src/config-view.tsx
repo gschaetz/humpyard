@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { AddTarget, DraftPanel, listsOwnTargets, rightsFor, TargetEditor, whyNotEditableTarget, type EditRights } from "./config-edit";
+import { AddTarget, DraftBar, DraftLines, listsOwnTargets, useDraftFlow, rightsFor, TargetEditor, whyNotEditableTarget, type EditRights } from "./config-edit";
 import { addIntent, describe, dropIntent, pendingForRoute, pendingForTarget, routesListing, type Intent } from "./config-edit-model";
 import type { Client } from "./api/client";
 import { timeText, timeZoneId } from "./chart-data";
@@ -467,6 +467,7 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
         },
       }
     : null;
+  const flow = useDraftFlow({ client: props.client, model: editing === null ? null : (data?.value ?? null), draft, refreshNow: read.refreshNow, onRefused: props.onRefused });
   const reloaded = first.current !== null && fingerprint !== null && fingerprint !== "" && fingerprint !== first.current;
 
   return (
@@ -490,9 +491,7 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
       )}
       {data !== null && (
         <div class={failure === null ? "" : "stale"}>
-          {data.value.loaded.fingerprint !== "" && rights.edit && (
-            <DraftPanel client={props.client} model={data.value} compact={query.page !== "routing"} draft={draft} setDraft={setDraft} refreshNow={read.refreshNow} onRefused={props.onRefused} />
-          )}
+          {editing !== null && <DraftBar draft={draft} flow={flow} onDiscard={() => { setDraft([]); }} />}
           {query.page === "overview" && (
             <>
               <Loaded model={data.value} zone={query.zone} reloadedAt={reloaded ? data.value.loaded.loadedAtMs : null} />
@@ -502,6 +501,7 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
           {query.page === "routing" && (
             <>
               {!rights.edit && <p class="muted">Editing the configuration needs a credential with the config scope; this one can only read it.</p>}
+              {editing !== null && <DraftLines draft={draft} causes={flow.why.causes} onDrop={(line) => { setDraft(draft.filter((x) => x !== line)); }} />}
               <Routes model={data.value} edit={editing} selected={selected} select={(name) => { change({ route: name }); setShowAll(false); }} />
               <Targets model={data.value} query={query} onChange={change} edit={editing} only={selected === null ? null : { route: selected.name, names: new Set(selected.members ?? selected.targets), showAll, setShowAll }} />
             </>

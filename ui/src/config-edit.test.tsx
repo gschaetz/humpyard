@@ -49,6 +49,8 @@ const show = (s: Spies, scopes: readonly string[] = ["read", "config"], onRefuse
 const ready = async () => { await screen.findByRole("heading", { name: /Targets/ }); };
 const alphaEdit = () => within(screen.getByText(/^Edit alpha/).closest("details") as HTMLElement);
 const draftPanel = () => screen.getByRole("region", { name: "Draft changes" });
+const draftLines = () => screen.getByRole("region", { name: "Draft lines" });
+const openExport = () => { fireEvent.click(within(draftPanel()).getByRole("button", { name: "Export" })); };
 
 /** Opens the route and adds `gamma` to `fast` in the draft. */
 async function draftAddGamma() {
@@ -102,14 +104,14 @@ describe("the draft", () => {
     await draftAddGamma();
     fireEvent.change(screen.getByLabelText("Quality of alpha"), { target: { value: "0.8" } });
     fireEvent.click(alphaEdit().getByRole("button", { name: "Set quality" }));
-    const panel = within(draftPanel());
+    const panel = within(draftLines());
     expect(panel.getByText(/Add gamma to route fast/)).toBeTruthy();
     expect(panel.getByText(/Set the quality of alpha to 0.8/)).toBeTruthy();
     expect(s.patchConfig).not.toHaveBeenCalled();
     fireEvent.click(panel.getAllByRole("button", { name: "Drop" })[0] as HTMLElement);
     expect(panel.queryByText(/Add gamma to route fast/)).toBeNull();
-    fireEvent.click(panel.getByRole("button", { name: "Discard the draft" }));
-    expect(panel.getByText(/Nothing is drafted/)).toBeTruthy();
+    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Discard the draft" }));
+    expect(screen.getByText(/Nothing is drafted/)).toBeTruthy();
   });
 
   it("refuses a strength or a quality of the wrong form and adds nothing", async () => {
@@ -121,7 +123,7 @@ describe("the draft", () => {
     fireEvent.change(screen.getByLabelText("Quality of alpha"), { target: { value: "7" } });
     fireEvent.click(alphaEdit().getByRole("button", { name: "Set quality" }));
     expect(screen.getByRole("alert").textContent).toMatch(/from 0 to 1/);
-    expect(within(draftPanel()).getByText(/Nothing is drafted/)).toBeTruthy();
+    expect(screen.getByText(/Nothing is drafted/)).toBeTruthy();
   });
 });
 
@@ -139,7 +141,7 @@ describe("a choice is visible where it was made", () => {
     fireEvent.click(fastRoute().getByRole("button", { name: "Undo removing alpha from route fast" }));
     expect(fastRoute().queryByText("will be removed")).toBeNull();
     expect(fastRoute().getByRole("button", { name: "Remove alpha from route fast" })).toBeTruthy();
-    expect(within(draftPanel()).getByText(/Nothing is drafted/)).toBeTruthy();
+    expect(screen.getByText(/Nothing is drafted/)).toBeTruthy();
     expect(s.patchConfig).not.toHaveBeenCalled();
     expect(s.writeConfig).not.toHaveBeenCalled();
   });
@@ -156,7 +158,7 @@ describe("a choice is visible where it was made", () => {
     show(spies());
     await openFast();
     fireEvent.click(screen.getByRole("button", { name: "Remove beta from route fast" }));
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Drop" }));
+    fireEvent.click(within(draftLines()).getByRole("button", { name: "Drop" }));
     expect(fastRoute().queryByText("will be removed")).toBeNull();
   });
 
@@ -238,11 +240,11 @@ describe("check", () => {
     show(s);
     await draftAddGamma();
     await screen.findByText(/the result loads/);
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Quality of alpha"), { target: { value: "0.9" } });
     fireEvent.click(alphaEdit().getByRole("button", { name: "Set quality" }));
     expect(screen.queryByText(/the result loads/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
     await screen.findByText(/the result loads/);
     expect(s.patchConfig).toHaveBeenCalledTimes(2);
     expect(s.patchConfig.mock.calls[1]?.[1]).toHaveLength(2);
@@ -257,7 +259,7 @@ describe("check", () => {
     expect(alert.textContent).toMatch(/the file changed/);
     expect(alert.textContent).toMatch(/fp9/);
     await waitFor(() => { expect(s.configuration).toHaveBeenCalledTimes(2); });
-    expect(within(draftPanel()).getByText(/Add gamma to route fast/)).toBeTruthy();
+    expect(within(draftLines()).getByText(/Add gamma to route fast/)).toBeTruthy();
     expect(screen.queryByText(/the result loads/)).toBeNull();
   });
 
@@ -278,8 +280,20 @@ describe("export", () => {
     show(s, scopes);
     await draftAddGamma();
     await screen.findByText(/the result loads/);
+    openExport();
     return s;
   };
+
+  it("offers Export once the draft loads, and shows the TOML only when asked", async () => {
+    show(spies());
+    await draftAddGamma();
+    await screen.findByText(/the result loads/);
+    expect(draftPanel().querySelector("pre")).toBeNull();
+    openExport();
+    expect(draftPanel().querySelector("pre")).not.toBeNull();
+    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Hide export" }));
+    expect(draftPanel().querySelector("pre")).toBeNull();
+  });
 
   it("gives the change as TOML for the reader's own configuration, says the gateway's file is unchanged, and never writes", async () => {
     const s = await checked();
@@ -324,6 +338,7 @@ describe("export", () => {
     fireEvent.click(screen.getByText(evil, { selector: "button strong" }));
     fireEvent.click(screen.getByRole("button", { name: `Remove alpha from route ${evil}` }));
     await screen.findByText(/the result loads/);
+    openExport();
     const pre = draftPanel().querySelector("pre")?.textContent ?? "";
     expect(pre).toContain('[routes."x\\"] [y"]');
     expect(pre.split("\n").filter((l) => l.startsWith("["))).toHaveLength(1);
@@ -345,14 +360,14 @@ describe("removing a target from the file", () => {
     show(s);
     await ready();
     fireEvent.click(removeBtn());
-    const panel = within(draftPanel());
+    const panel = within(draftLines());
     expect(panel.getByText("Remove the target alpha from the file")).toBeTruthy();
     expect(panel.getByText("Remove alpha from route fast, because it is removed from the file")).toBeTruthy();
     expect(screen.getByText(/is in the draft, and so is removing it from route fast: 2 changes in the draft\./)).toBeTruthy();
     expect(s.patchConfig).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Undo: Remove the target alpha from the file" }));
     expect(screen.queryByText(/because it is removed from the file/)).toBeNull();
-    expect(within(draftPanel()).getByText(/Nothing is drafted/)).toBeTruthy();
+    expect(screen.getByText(/Nothing is drafted/)).toBeTruthy();
   });
   it("sends the route's list without the target, so the draft loads", async () => {
     const s = spies();
@@ -376,10 +391,10 @@ describe("a refusal beside its cause", () => {
     // Drafts the removal without its routes, as a reader who undid those lines would have it.
     fireEvent.click(screen.getByText(/^Edit gamma/));
     fireEvent.click(within(screen.getByText(/^Edit gamma/).closest("details") as HTMLElement).getByRole("button", { name: "Remove gamma from the file" }));
-    const lines = within(draftPanel()).getAllByRole("button", { name: "Drop" });
+    const lines = within(draftLines()).getAllByRole("button", { name: "Drop" });
     // Drop both route lines the removal added.
     fireEvent.click(lines[2] as HTMLElement);
-    fireEvent.click(within(draftPanel()).getAllByRole("button", { name: "Drop" })[1] as HTMLElement);
+    fireEvent.click(within(draftLines()).getAllByRole("button", { name: "Drop" })[1] as HTMLElement);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("invalid config: route `fast` names unknown target `gamma`");
     expect(alert.textContent).toContain("gamma is still listed in route fast, and the draft removes it from the file.");
@@ -396,16 +411,40 @@ describe("a refusal beside its cause", () => {
   });
 });
 
-describe("the draft on another page", () => {
-  it("is a bar with the count and the buttons, without the lines", async () => {
+describe("the draft's bar", () => {
+  it("is the same on another page, with the count, the state, Export and Discard, and no lines", async () => {
     show(spies());
     await draftAddGamma();
     void act(() => { go("view=config&page=providers"); });
     const bar = within(draftPanel());
-    expect(bar.getByText(/1 change in the draft; the lines are on the Routing page/)).toBeTruthy();
+    expect(bar.getByText("1 change")).toBeTruthy();
+    expect(await bar.findByText(/the result loads/)).toBeTruthy();
     expect(bar.queryByRole("button", { name: "Check" })).toBeNull();
     expect(bar.getByRole("button", { name: "Discard the draft" })).toBeTruthy();
-    expect(bar.queryByRole("button", { name: "Drop" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Draft lines" })).toBeNull();
+    openExport();
+    expect(draftPanel().querySelector("pre")?.textContent).toContain('targets = ["alpha", "beta", "gamma"]');
+  });
+
+  it("is not shown for an empty draft, and the Routing page says where to start", async () => {
+    show(spies());
+    await ready();
+    expect(screen.queryByRole("region", { name: "Draft changes" })).toBeNull();
+    expect(screen.getByText(/Nothing is drafted/)).toBeTruthy();
+  });
+
+  it("goes away when the draft is discarded", async () => {
+    show(spies());
+    await draftAddGamma();
+    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Discard the draft" }));
+    expect(screen.queryByRole("region", { name: "Draft changes" })).toBeNull();
+  });
+
+  it("offers no Export for a refusal", async () => {
+    show(spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(422, "config_rejected", "no")) }));
+    await draftAddGamma();
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
   });
 });
 
