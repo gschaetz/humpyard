@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Client, type ConfigPatch } from "./api/client";
 import { go } from "./views";
 import { ConfigView } from "./config-view";
+import { timing } from "./use-draft-check";
 
 function body(over: Record<string, unknown> = {}, writes = false): Record<string, unknown> {
   return {
@@ -57,7 +58,8 @@ async function draftAddGamma() {
   fireEvent.click(screen.getByRole("button", { name: "Add to the draft" }));
 }
 
-beforeEach(() => { window.history.replaceState(null, "", "#view=config&page=routing"); });
+beforeEach(() => { window.history.replaceState(null, "", "#view=config&page=routing"); timing.pauseMs = 5; timing.minIntervalMs = 10; });
+afterAll(() => { timing.pauseMs = 700; timing.minIntervalMs = 2000; });
 afterEach(() => { cleanup(); Object.defineProperty(document, "hidden", { value: false, configurable: true }); });
 
 describe("who sees the edit controls", () => {
@@ -201,13 +203,11 @@ describe("a choice is visible where it was made", () => {
 });
 
 describe("check", () => {
-  const check = () => fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
 
   it("sends the draft's edits with the fingerprint the page read, once, says it loads, shows no diff and writes nothing", async () => {
     const s = spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockResolvedValue(patch({ diff: "-a <b>x</b>\n+c" })) });
     show(s, ["read", "config", "config_write"]);
     await draftAddGamma();
-    check();
     await screen.findByText(/the result loads/);
     expect(s.patchConfig).toHaveBeenCalledTimes(1);
     expect(s.patchConfig.mock.calls[0]?.[0]).toBe("fp1");
@@ -221,7 +221,6 @@ describe("check", () => {
     const refuse = vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(422, "config_rejected", "route fast has no target"));
     show(spies(body(), { patchConfig: refuse }));
     await draftAddGamma();
-    check();
     expect((await screen.findByRole("alert")).textContent).toBe("route fast has no target");
     expect(draftPanel().querySelector("pre")).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
@@ -230,22 +229,23 @@ describe("check", () => {
   it("says a draft that changes nothing changes nothing, with no export", async () => {
     show(spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockResolvedValue(patch({ changed: false, diff: "", fingerprint: "fp1" })) }));
     await draftAddGamma();
-    check();
     expect(await screen.findByText("This draft changes nothing in the file.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
   });
 
-  it("sets a check aside when the draft changes, and offers the export again only after another check", async () => {
-    show(spies());
+  it("drops a result when the draft changes, and offers the export again only for the new draft's result", async () => {
+    const s = spies();
+    show(s);
     await draftAddGamma();
-    check();
     await screen.findByText(/the result loads/);
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Quality of alpha"), { target: { value: "0.9" } });
     fireEvent.click(alphaEdit().getByRole("button", { name: "Set quality" }));
     expect(screen.queryByText(/the result loads/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
-    expect(screen.getByText(/so it was set aside/)).toBeTruthy();
+    await screen.findByText(/the result loads/);
+    expect(s.patchConfig).toHaveBeenCalledTimes(2);
+    expect(s.patchConfig.mock.calls[1]?.[1]).toHaveLength(2);
   });
 
   it("on a stale fingerprint says so, reads the configuration again and keeps the draft", async () => {
@@ -253,7 +253,6 @@ describe("check", () => {
     const s = spies(body(), { patchConfig: stale });
     show(s);
     await draftAddGamma();
-    check();
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/the file changed/);
     expect(alert.textContent).toMatch(/fp9/);
@@ -262,16 +261,15 @@ describe("check", () => {
     expect(screen.queryByText(/the result loads/)).toBeNull();
   });
 
-  it("sets a check aside when a refresh shows another fingerprint", async () => {
+  it("checks the draft again when a refresh shows another fingerprint", async () => {
     const reads = [body(), body({ config: { fingerprint: "fp5", loaded_at_ms: 1 } })];
     const s = spies(body(), { configuration: vi.fn<Client["configuration"]>().mockImplementation(() => Promise.resolve(reads.shift() ?? body())) });
     show(s);
     await draftAddGamma();
-    check();
     await screen.findByText(/the result loads/);
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => { expect(screen.queryByText(/the result loads/)).toBeNull(); });
-    expect(screen.getByText(/so it was set aside/)).toBeTruthy();
+    await waitFor(() => { expect(s.patchConfig).toHaveBeenCalledTimes(2); });
+    expect(s.patchConfig.mock.calls[1]?.[0]).toBe("fp5");
   });
 });
 
@@ -279,7 +277,6 @@ describe("export", () => {
   const checked = async (s: Spies = spies(body({}, true)), scopes: readonly string[] = ["read", "config", "config_write"]) => {
     show(s, scopes);
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
     await screen.findByText(/the result loads/);
     return s;
   };
@@ -326,7 +323,6 @@ describe("export", () => {
     await ready();
     fireEvent.click(screen.getByText(evil, { selector: "button strong" }));
     fireEvent.click(screen.getByRole("button", { name: `Remove alpha from route ${evil}` }));
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
     await screen.findByText(/the result loads/);
     const pre = draftPanel().querySelector("pre")?.textContent ?? "";
     expect(pre).toContain('[routes."x\\"] [y"]');
@@ -363,12 +359,40 @@ describe("removing a target from the file", () => {
     show(s);
     await ready();
     fireEvent.click(removeBtn());
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
     await waitFor(() => { expect(s.patchConfig).toHaveBeenCalledTimes(1); });
     expect(s.patchConfig.mock.calls[0]?.[1]).toEqual([
       { op: "set", path: ["routes", "fast", "targets"], value: ["beta"] },
       { op: "remove_table", path: ["targets", "alpha"] },
     ]);
+  });
+});
+
+describe("a refusal beside its cause", () => {
+  it("keeps the gateway's message, adds the routes that still list the removed target, and marks the line", async () => {
+    const refuse = vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(422, "config_rejected", "invalid config: route `fast` names unknown target `gamma`"));
+    const cfg = body({ routes: { fast: { type: "fallback", source: "file", targets: ["alpha", "gamma"] }, slow: { type: "fallback", source: "file", targets: ["gamma"] } } });
+    show(spies(cfg, { patchConfig: refuse }));
+    await ready();
+    // Drafts the removal without its routes, as a reader who undid those lines would have it.
+    fireEvent.click(screen.getByText(/^Edit gamma/));
+    fireEvent.click(within(screen.getByText(/^Edit gamma/).closest("details") as HTMLElement).getByRole("button", { name: "Remove gamma from the file" }));
+    const lines = within(draftPanel()).getAllByRole("button", { name: "Drop" });
+    // Drop both route lines the removal added.
+    fireEvent.click(lines[2] as HTMLElement);
+    fireEvent.click(within(draftPanel()).getAllByRole("button", { name: "Drop" })[1] as HTMLElement);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("invalid config: route `fast` names unknown target `gamma`");
+    expect(alert.textContent).toContain("gamma is still listed in route fast, and the draft removes it from the file.");
+    expect(alert.textContent).toContain("gamma is still listed in route slow, and the draft removes it from the file.");
+    expect(screen.getByText("causes the refusal")).toBeTruthy();
+  });
+  it("shows a hostile name in a message as text", async () => {
+    const msg = "route `<img src=x onerror=alert(1)>` names unknown target `gamma`";
+    show(spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(422, "config_rejected", msg)) }));
+    await draftAddGamma();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(msg);
+    expect(document.querySelector("img")).toBeNull();
   });
 });
 
@@ -379,7 +403,7 @@ describe("the draft on another page", () => {
     void act(() => { go("view=config&page=providers"); });
     const bar = within(draftPanel());
     expect(bar.getByText(/1 change in the draft; the lines are on the Routing page/)).toBeTruthy();
-    expect(bar.getByRole("button", { name: "Check" })).toBeTruthy();
+    expect(bar.queryByRole("button", { name: "Check" })).toBeNull();
     expect(bar.getByRole("button", { name: "Discard the draft" })).toBeTruthy();
     expect(bar.queryByRole("button", { name: "Drop" })).toBeNull();
   });
@@ -391,7 +415,6 @@ describe("a credential the gateway no longer accepts", () => {
     const s = spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(401, null, "no")) });
     show(s, ["read", "config"], onRefused);
     await draftAddGamma();
-    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
     await waitFor(() => { expect(onRefused).toHaveBeenCalled(); });
   });
 });

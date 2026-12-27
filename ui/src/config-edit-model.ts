@@ -152,3 +152,36 @@ export function pendingForTarget(draft: readonly Intent[], target: string): Inte
 export function dropIntent(draft: readonly Intent[], intent: Intent): Intent[] {
   return draft.filter((d) => d !== intent && !(intent.kind === "remove_definition" && d.kind === "remove_target" && d.with === intent.target));
 }
+
+/**
+ * What the draft has to do with a refusal. The gateway's message is shown as it is; this reads the names between backticks in it
+ * and keeps only those the draft itself touches (a target it removes from the file or from a route, a route it changes), so a
+ * message cannot make the page write about something the reader did not touch. For a target the draft removes from the file it
+ * says every route that still lists it, from the page's own read, not only the one the gateway named first. `lines` are the
+ * sentences to add and `causes` the lines of the draft involved, for marking.
+ */
+export function explainRefusal(message: string, draft: readonly Intent[], model: ConfigModel): { lines: string[]; causes: Intent[] } {
+  const names = new Set<string>();
+  for (const m of message.matchAll(/`([^`\n]{1,200})`/g)) if (m[1] !== undefined) names.add(m[1]);
+  const lines: string[] = [];
+  const causes = new Set<Intent>();
+  for (const d of draft) {
+    if (d.kind !== "remove_definition" || !names.has(d.target)) continue;
+    const droppedFrom = new Set(draft.flatMap((x) => (x.kind === "remove_target" && x.target === d.target ? [x.route] : [])));
+    for (const route of routesListing(model, d.target).own) {
+      if (droppedFrom.has(route)) continue;
+      lines.push(`${d.target} is still listed in route ${route}, and the draft removes it from the file.`);
+      causes.add(d);
+    }
+  }
+  const explained = new Set([...causes].flatMap((d) => (d.kind === "remove_definition" ? [d.target] : [])));
+  for (const d of draft) {
+    if (causes.has(d) || explained.has(d.target)) continue;
+    const touched = "route" in d ? [d.route, d.target] : [d.target];
+    if (touched.some((n) => names.has(n))) {
+      lines.push(`The draft has: ${describe(d)}.`);
+      causes.add(d);
+    }
+  }
+  return { lines: [...new Set(lines)].slice(0, 8), causes: [...causes] };
+}

@@ -1,8 +1,9 @@
 import { useState } from "preact/hooks";
-import { ApiError, type Client, type ConfigPatch } from "./api/client";
+import type { Client } from "./api/client";
 import type { ConfigModel, Route, Target } from "./config-model";
 import { toToml } from "./config-export";
-import { describe, listsOwnTargets, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
+import { useDraftCheck } from "./use-draft-check";
+import { describe, explainRefusal, listsOwnTargets, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
 
 /** What the page may do with the configuration, from the scopes of the credential signed in. Checking a draft needs `config`; nothing is written. */
 export interface EditRights {
@@ -98,17 +99,15 @@ export function TargetEditor(props: { target: Target; draft: readonly Intent[]; 
   );
 }
 
-interface Checked { key: string; base: string; patch: ConfigPatch }
-
 /** The name the exported text is downloaded as: fixed, so nothing from the gateway chooses it. */
 export const EXPORT_FILE = "humpyard-config-changes.toml";
 
 /**
- * The draft, its check and its export. Nothing is sent while the draft is made. Check sends the draft's edits with the
- * fingerprint the page read to the patch endpoint and says whether the result loads, or shows the gateway's refusal; it shows no
- * diff. A check stands only for the draft and the fingerprint it was made for, and Export is offered only for one that stands.
- * The page never writes the gateway's file. On a page other than Routing the draft is a bar (the count and the buttons) and
- * on Routing it also lists its lines.
+ * The draft, its check and its export. Nothing is sent while the reader is choosing; once the draft has stayed the same for a
+ * moment it is sent, once, with the fingerprint the page read, to the patch endpoint, which says whether the result loads or
+ * refuses it in its own words (`useDraftCheck`; it shows no diff). A result stands only for the draft and fingerprint it was made
+ * for, and Export is offered only for one that stands. The page never writes the gateway's file. On a page other than Routing
+ * the draft is a bar (the count and the buttons) and on Routing it also lists its lines.
  */
 export function DraftPanel(props: {
   client: Client;
@@ -120,43 +119,15 @@ export function DraftPanel(props: {
   /** The bar only, without the lines. */
   compact: boolean;
 }) {
-  const { client, model, draft } = props;
+  const { model, draft } = props;
   const fingerprint = model.loaded.fingerprint;
   const edits = toEdits(draft, model);
-  const key = JSON.stringify(edits);
-  const [checked, setChecked] = useState<Checked | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const { state, checkAgain } = useDraftCheck({ client: props.client, fingerprint, edits, onRefused: props.onRefused, refreshNow: props.refreshNow });
   const [copied, setCopied] = useState<string | null>(null);
 
-  const standing = checked !== null && checked.key === key && checked.base === fingerprint;
-  const setAside = checked !== null && !standing;
-
-  const fail = (e: unknown): void => {
-    if (e instanceof ApiError && e.status === 401) { props.onRefused(); return; }
-    if (e instanceof ApiError && e.code === "stale_fingerprint") {
-      setFailure(`${e.message} The configuration changed since this page read it${e.currentFingerprint === null ? "" : ` (it is now ${e.currentFingerprint})`}; refresh, then check again.`);
-      props.refreshNow();
-    } else {
-      setFailure(e instanceof Error ? e.message : "The request failed.");
-    }
-    setChecked(null);
-  };
-
-  const doCheck = async () => {
-    setBusy(true); setFailure(null); setCopied(null);
-    try {
-      const patch = await client.patchConfig(fingerprint, edits);
-      setChecked({ key, base: fingerprint, patch });
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const changeDraft = (next: Intent[]) => { props.setDraft(next); setFailure(null); setCopied(null); };
-  const text = standing && checked.patch.changed ? toToml(edits, checked.base) : "";
+  const changeDraft = (next: Intent[]) => { props.setDraft(next); setCopied(null); };
+  const text = state.kind === "loads" && state.patch.changed ? toToml(edits, fingerprint) : "";
+  const why = state.kind === "refused" && state.aboutDraft ? explainRefusal(state.message, draft, model) : { lines: [], causes: [] };
 
   const copy = async () => {
     try {
@@ -179,7 +150,7 @@ export function DraftPanel(props: {
     <section class="config-draft" aria-label="Draft changes">
       <h3>Draft changes</h3>
       {draft.length === 0 ? (
-        <p class="muted">Nothing is drafted. Choose a change on the Routing page; nothing is sent until you press Check.</p>
+        <p class="muted">Nothing is drafted. Choose a change on the Routing page; the page checks it for you once you stop.</p>
       ) : (
         <>
           {props.compact ? (
@@ -187,26 +158,31 @@ export function DraftPanel(props: {
           ) : (
             <ul>
               {draft.map((d, i) => (
-                <li key={`${describe(d)}-${i.toString()}`}>
-                  {describe(d)}{" "}
+                <li key={`${describe(d)}-${i.toString()}`} class={why.causes.includes(d) ? "config-cause" : undefined}>
+                  {describe(d)}{why.causes.includes(d) && <> <span class="config-mark">causes the refusal</span></>}{" "}
                   <button type="button" onClick={() => { changeDraft(draft.filter((x) => x !== d)); }}>Drop</button>
                 </li>
               ))}
             </ul>
           )}
           <p class="config-edit-row">
-            <button type="button" disabled={busy || edits.length === 0 || edits.length > MAX_EDITS} onClick={() => { void doCheck(); }}>{busy ? "Checking…" : "Check"}</button>
-            <button type="button" disabled={busy} onClick={() => { changeDraft([]); }}>Discard the draft</button>
+            <button type="button" onClick={() => { changeDraft([]); }}>Discard the draft</button>
+            {state.kind === "refused" && !state.aboutDraft && <button type="button" onClick={checkAgain}>Check again</button>}
           </p>
-          {edits.length === 0 && <p class="muted">These lines leave the file as it is.</p>}
+          {state.kind === "idle" && edits.length === 0 && <p class="muted">These lines leave the file as it is.</p>}
           {edits.length > MAX_EDITS && <p role="alert" class="error">A request carries at most {MAX_EDITS.toString()} edits; drop some lines.</p>}
         </>
       )}
-      {failure !== null && <p role="alert" class="error">{failure}</p>}
-      {setAside && <p role="status" class="notice">The draft or the configuration changed since that check, so it was set aside. Check again.</p>}
-      {standing && (
+      <p role="status" class="muted config-check-state">{state.kind === "waiting" || state.kind === "checking" ? "Checking…" : ""}</p>
+      {state.kind === "refused" && (
+        <div role="alert" class="error">
+          <p>{state.message}</p>
+          {why.lines.map((l) => <p key={l}>{l}</p>)}
+        </div>
+      )}
+      {state.kind === "loads" && (
         <div class="config-review">
-          {!checked.patch.changed ? (
+          {!state.patch.changed ? (
             <p>This draft changes nothing in the file.</p>
           ) : (
             <>
