@@ -335,6 +335,43 @@ describe("export", () => {
   });
 });
 
+describe("removing a target from the file", () => {
+  const removeBtn = () => within(screen.getByText(/^Edit alpha/).closest("details") as HTMLElement).getByRole("button", { name: "Remove alpha from the file" });
+  it("says which routes list the target before it is removed, and names a pool route without editing it", async () => {
+    show(spies());
+    await ready();
+    const area = alphaEdit();
+    expect(area.getByText(/alpha is listed in route fast; removing it from the file also removes it from that route\./)).toBeTruthy();
+    expect(area.getByText(/Pool route pooled follows strengths and loses it with the file\./)).toBeTruthy();
+  });
+  it("adds its removal from the routes that list it, says so, and undoing it takes them back, with no request", async () => {
+    const s = spies();
+    show(s);
+    await ready();
+    fireEvent.click(removeBtn());
+    const panel = within(draftPanel());
+    expect(panel.getByText("Remove the target alpha from the file")).toBeTruthy();
+    expect(panel.getByText("Remove alpha from route fast, because it is removed from the file")).toBeTruthy();
+    expect(screen.getByText(/is in the draft, and so is removing it from route fast: 2 changes in the draft\./)).toBeTruthy();
+    expect(s.patchConfig).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Undo: Remove the target alpha from the file" }));
+    expect(screen.queryByText(/because it is removed from the file/)).toBeNull();
+    expect(within(draftPanel()).getByText(/Nothing is drafted/)).toBeTruthy();
+  });
+  it("sends the route's list without the target, so the draft loads", async () => {
+    const s = spies();
+    show(s);
+    await ready();
+    fireEvent.click(removeBtn());
+    fireEvent.click(within(draftPanel()).getByRole("button", { name: "Check" }));
+    await waitFor(() => { expect(s.patchConfig).toHaveBeenCalledTimes(1); });
+    expect(s.patchConfig.mock.calls[0]?.[1]).toEqual([
+      { op: "set", path: ["routes", "fast", "targets"], value: ["beta"] },
+      { op: "remove_table", path: ["targets", "alpha"] },
+    ]);
+  });
+});
+
 describe("the draft on another page", () => {
   it("is a bar with the count and the buttons, without the lines", async () => {
     show(spies());

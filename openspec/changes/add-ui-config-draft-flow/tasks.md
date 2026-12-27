@@ -2,8 +2,8 @@
 
 ## 1. The removal carries its routes
 
-- [ ] 1.1 `ui/src/config-edit-model.ts`: `remove_target` gains an optional `with`; `addIntent` for a removal from the file adds a removal from each route that lists its own targets and lists the target (not twice, and a line the reader chose separately is kept and not adopted); `dropIntent` of that removal drops the lines it added; choosing the same route removal later clears `with`; a helper lists the routes (own lists and pool routes) that include a target; verify with `config-edit-model.test.ts` (cascade, no duplicate, undo takes only its lines, a separate line stays, a pool route is named and not edited, `toEdits` merges the route lists per route)
-- [ ] 1.2 `ui/src/config-edit.tsx` and `config-view.tsx`: the target's edit area says which routes list it before the removal is chosen, and the status line says what the removal added; verify with `config-edit.test.tsx` (the notice before, the lines after, undo)
+- [x] 1.1 `ui/src/config-edit-model.ts`: `remove_target` gains an optional `with`; `addIntent` for a removal from the file adds a removal from each route that lists its own targets and lists the target (not twice, and a line the reader chose separately is kept and not adopted); `dropIntent` of that removal drops the lines it added; choosing the same route removal later clears `with`; a helper lists the routes (own lists and pool routes) that include a target; verify with `config-edit-model.test.ts` (cascade, no duplicate, undo takes only its lines, a separate line stays, a pool route is named and not edited, `toEdits` merges the route lists per route)
+- [x] 1.2 `ui/src/config-edit.tsx` and `config-view.tsx`: the target's edit area says which routes list it before the removal is chosen, and the status line says what the removal added; verify with `config-edit.test.tsx` (the notice before, the lines after, undo)
 
 ## 2. The automatic check
 

@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { ApiError, type Client, type ConfigPatch } from "./api/client";
 import type { ConfigModel, Route, Target } from "./config-model";
 import { toToml } from "./config-export";
-import { describe, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
+import { describe, listsOwnTargets, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
 
 /** What the page may do with the configuration, from the scopes of the credential signed in. Checking a draft needs `config`; nothing is written. */
 export interface EditRights {
@@ -14,10 +14,7 @@ export function rightsFor(scopes: readonly string[]): EditRights {
   return { edit: scopes.includes("config") };
 }
 
-/** A route whose targets the file lists itself: the only kind this page adds targets to or removes them from. */
-export function listsOwnTargets(route: Route): boolean {
-  return route.source === "file" && route.members === null && route.targets.length > 0;
-}
+export { listsOwnTargets };
 
 /** Why a target or route cannot be edited here, or null when it can. */
 export function whyNotEditableTarget(t: Target): string | null {
@@ -45,8 +42,18 @@ export function AddTarget(props: { route: Route; model: ConfigModel; onAdd: (i: 
   );
 }
 
+const names = (list: readonly string[]) => list.join(", ");
+
+/** Which routes include a target, said before the reader chooses to remove it from the file. */
+export function listedText(target: string, listedIn: { own: readonly string[]; pool: readonly string[] }): string {
+  const parts: string[] = [];
+  if (listedIn.own.length > 0) parts.push(`${target} is listed in ${listedIn.own.length === 1 ? "route" : "routes"} ${names(listedIn.own)}; removing it from the file also removes it from ${listedIn.own.length === 1 ? "that route" : "those routes"}.`);
+  if (listedIn.pool.length > 0) parts.push(`${listedIn.pool.length === 1 ? "Pool route" : "Pool routes"} ${names(listedIn.pool)} follow${listedIn.pool.length === 1 ? "s" : ""} strengths and lose${listedIn.pool.length === 1 ? "s" : ""} it with the file.`);
+  return parts.length === 0 ? `No route includes ${target}.` : parts.join(" ");
+}
+
 /** The edit controls of one target that is in the file: strengths, quality, and removing it. */
-export function TargetEditor(props: { target: Target; draft: readonly Intent[]; onAdd: (i: Intent) => void; onDrop: (i: Intent) => void }) {
+export function TargetEditor(props: { target: Target; draft: readonly Intent[]; listedIn: { own: string[]; pool: string[] }; onAdd: (i: Intent) => void; onDrop: (i: Intent) => void }) {
   const t = props.target;
   const pending = pendingForTarget(props.draft, t.name);
   const [strengths, setStrengths] = useState(t.strengths.join(", "));
@@ -82,6 +89,7 @@ export function TargetEditor(props: { target: Target; draft: readonly Intent[]; 
         <label>Quality of {t.name} <input type="text" inputMode="decimal" value={quality} maxLength={12} placeholder="none" onInput={(e) => { setQuality(e.currentTarget.value); }} onChange={(e) => { setQuality(e.currentTarget.value); }} /></label>
         <button type="button" onClick={setQ}>Set quality</button>
       </p>
+      <p class="muted config-listed-in">{listedText(t.name, props.listedIn)}</p>
       <p class="config-edit-row">
         <button type="button" onClick={() => { props.onAdd({ kind: "remove_definition", target: t.name }); }}>Remove {t.name} from the file</button>
       </p>

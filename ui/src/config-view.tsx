@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { AddTarget, DraftPanel, listsOwnTargets, rightsFor, TargetEditor, whyNotEditableTarget, type EditRights } from "./config-edit";
-import { addIntent, describe, dropIntent, pendingForRoute, pendingForTarget, type Intent } from "./config-edit-model";
+import { addIntent, describe, dropIntent, pendingForRoute, pendingForTarget, routesListing, type Intent } from "./config-edit-model";
 import type { Client } from "./api/client";
 import { timeText, timeZoneId } from "./chart-data";
 import { parseConfig, serialiseConfig, SOURCE_CHOICES, type ConfigQuery } from "./config-query";
@@ -210,7 +210,7 @@ function Targets(props: { model: ConfigModel; query: ConfigQuery; onChange: (pat
                 </td>
                 {props.edit !== null && (
                   <td data-label="Edit">
-                    {whyNotEditableTarget(t) === null ? <TargetEditor target={t} draft={props.edit.draft} onAdd={props.edit.add} onDrop={props.edit.drop} /> : <span class="muted">{whyNotEditableTarget(t)}</span>}
+                    {whyNotEditableTarget(t) === null ? <TargetEditor target={t} draft={props.edit.draft} listedIn={routesListing(props.model, t.name)} onAdd={props.edit.add} onDrop={props.edit.drop} /> : <span class="muted">{whyNotEditableTarget(t)}</span>}
                   </td>
                 )}
               </tr>
@@ -455,9 +455,10 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
         draft,
         note,
         add: (intent) => {
-          const next = addIntent(draft, intent);
+          const next = addIntent(draft, intent, data?.value);
           setDraft(next);
-          setNote({ where: intent.kind === "add_target" || intent.kind === "remove_target" ? "routes" : "targets", text: `${describe(intent)} is in the draft: ${size(next.length)}.` });
+          const also = next.filter((d) => d.kind === "remove_target" && d.with !== undefined && intent.kind === "remove_definition" && d.with === intent.target && !draft.includes(d)).map((d) => (d.kind === "remove_target" ? d.route : ""));
+          setNote({ where: intent.kind === "add_target" || intent.kind === "remove_target" ? "routes" : "targets", text: `${describe(intent)} is in the draft${also.length > 0 ? `, and so is removing it from ${also.length === 1 ? "route" : "routes"} ${also.join(", ")}` : ""}: ${size(next.length)}.` });
         },
         drop: (intent) => {
           const next = dropIntent(draft, intent);

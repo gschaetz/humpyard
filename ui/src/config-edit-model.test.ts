@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addIntent, describe as words, dropIntent, parseQuality, parseStrengths, pendingForRoute, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
+import { addIntent, describe as words, dropIntent, parseQuality, parseStrengths, pendingForRoute, pendingForTarget, routesListing, toEdits, type Intent } from "./config-edit-model";
 import { readConfig } from "./config-model";
 
 const model = readConfig({
@@ -100,5 +100,60 @@ describe("the draft's lines for a route or a target", () => {
   });
   it("drops only that line", () => {
     expect(dropIntent([rm, add, q], add)).toEqual([rm, q]);
+  });
+});
+
+describe("removing a target from the file", () => {
+  const cm = readConfig({
+    targets: { a: { source: "file" }, b: { source: "file" }, c: { source: "file" } },
+    routes: {
+      fast: { type: "fallback", source: "file", targets: ["a", "b"] },
+      slow: { type: "fallback", source: "file", targets: ["a"] },
+      deep: { type: "fallback", source: "file", targets: ["c"] },
+      pooled: { type: "fastest", source: "file", resolved: { members: ["a", "c"], left_out: [] } },
+    },
+  });
+  const rd: Intent = { kind: "remove_definition", target: "a" };
+  const fromFast: Intent = { kind: "remove_target", route: "fast", target: "a", with: "a" };
+  const fromSlow: Intent = { kind: "remove_target", route: "slow", target: "a", with: "a" };
+
+  it("finds the routes that list a target, apart from the pool routes that follow strengths", () => {
+    expect(routesListing(cm, "a")).toEqual({ own: ["fast", "slow"], pool: ["pooled"] });
+    expect(routesListing(cm, "zzz")).toEqual({ own: [], pool: [] });
+  });
+  it("adds its removal from each route that lists it, and makes one edit per route", () => {
+    const d = addIntent([], rd, cm);
+    expect(d).toEqual([rd, fromFast, fromSlow]);
+    expect(toEdits(d, cm)).toEqual([
+      { op: "set", path: ["routes", "fast", "targets"], value: ["b"] },
+      { op: "set", path: ["routes", "slow", "targets"], value: [] },
+      { op: "remove_table", path: ["targets", "a"] },
+    ]);
+  });
+  it("adds nothing for the routes without the model, as before", () => {
+    expect(addIntent([], rd)).toEqual([rd]);
+  });
+  it("does not repeat a line the reader already chose, and keeps it theirs when the removal is undone", () => {
+    const mine: Intent = { kind: "remove_target", route: "fast", target: "a" };
+    const d = addIntent([mine], rd, cm);
+    expect(d).toEqual([mine, rd, fromSlow]);
+    expect(dropIntent(d, rd)).toEqual([mine]);
+  });
+  it("undoing the removal takes its lines and nothing else", () => {
+    const other: Intent = { kind: "remove_target", route: "deep", target: "c" };
+    const d = addIntent([other], rd, cm);
+    expect(dropIntent(d, d.find((x) => x.kind === "remove_definition") as Intent)).toEqual([other]);
+  });
+  it("makes a line the reader chooses afterwards their own", () => {
+    const d = addIntent(addIntent([], rd, cm), { kind: "remove_target", route: "fast", target: "a" }, cm);
+    expect(dropIntent(d, rd)).toEqual([{ kind: "remove_target", route: "fast", target: "a" }]);
+  });
+  it("cancels an addition of the same target to a route instead of removing it twice", () => {
+    const d = addIntent([{ kind: "add_target", route: "deep", target: "a" }], rd, cm);
+    expect(d.some((x) => x.kind === "add_target")).toBe(true);
+    expect(d.flatMap((x) => (x.kind === "remove_target" ? [x.route] : []))).toEqual(["fast", "slow"]);
+  });
+  it("says in words that a line was added by the removal", () => {
+    expect(words(fromFast)).toBe("Remove a from route fast, because it is removed from the file");
   });
 });
