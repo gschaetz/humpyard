@@ -84,7 +84,8 @@ describe("the pages", () => {
     const reads = s.configuration.mock.calls.length;
     for (const name of ["overview", "providers", "access", "routing"]) openPage(name);
     expect(s.configuration.mock.calls.length).toBe(reads);
-    expect(within(screen.getByRole("region", { name: "Draft changes" })).getByText("Remove a from route fast")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Draft lines" })).getByText("Remove a from route fast")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Draft changes" })).getByText("1 change")).toBeTruthy();
     expect(s.patchConfig).not.toHaveBeenCalled();
     expect(s.writeConfig).not.toHaveBeenCalled();
   });
