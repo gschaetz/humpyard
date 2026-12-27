@@ -4,11 +4,12 @@
  * the shape of what the reader typed (a name from the loaded configuration, a number in range, a strength of the gateway's form).
  */
 import type { ConfigEdit } from "./api/client";
-import type { ConfigModel } from "./config-model";
+import type { ConfigModel, Route } from "./config-model";
 
 export type Intent =
   | { kind: "add_target"; route: string; target: string }
-  | { kind: "remove_target"; route: string; target: string }
+  /** `with` names the target whose removal from the file added this line; a line the reader chose themselves has none. */
+  | { kind: "remove_target"; route: string; target: string; with?: string }
   | { kind: "strengths"; target: string; strengths: string[] }
   | { kind: "quality"; target: string; quality: number | null }
   | { kind: "remove_definition"; target: string };
@@ -23,11 +24,27 @@ const STRENGTH = /^[a-z0-9_-]{1,32}$/;
 export function describe(i: Intent): string {
   switch (i.kind) {
     case "add_target": return `Add ${i.target} to route ${i.route}`;
-    case "remove_target": return `Remove ${i.target} from route ${i.route}`;
+    case "remove_target": return i.with === undefined ? `Remove ${i.target} from route ${i.route}` : `Remove ${i.target} from route ${i.route}, because it is removed from the file`;
     case "strengths": return i.strengths.length === 0 ? `Give ${i.target} no strengths` : `Set the strengths of ${i.target} to ${i.strengths.join(", ")}`;
     case "quality": return i.quality === null ? `Clear the quality of ${i.target}` : `Set the quality of ${i.target} to ${i.quality.toString()}`;
     case "remove_definition": return `Remove the target ${i.target} from the file`;
   }
+}
+
+/** A route whose targets the file lists itself: the only kind this page adds targets to or removes them from. */
+export function listsOwnTargets(route: Route): boolean {
+  return route.source === "file" && route.members === null && route.targets.length > 0;
+}
+
+/** The routes that include a target: those whose own list names it (their lines can be drafted) and pool routes that resolved to it (they follow strengths). */
+export function routesListing(model: ConfigModel, target: string): { own: string[]; pool: string[] } {
+  const own: string[] = [];
+  const pool: string[] = [];
+  for (const r of model.routes) {
+    if (listsOwnTargets(r)) { if (r.targets.includes(target)) own.push(r.name); }
+    else if (r.members?.includes(target) === true) pool.push(r.name);
+  }
+  return { own, pool };
 }
 
 /** Reads what was typed as strengths: separated by commas or spaces, each of the gateway's form, no repeats; or why not. */
@@ -54,16 +71,29 @@ const sameTarget = (a: Intent, b: Intent): boolean => "target" in a && "target" 
 /**
  * The draft with `intent` added. A second choice of the same thing replaces the first (the last strengths, quality or removal of
  * a target wins), and adding a target a route's draft removes (or the reverse) cancels both, so the draft never holds two lines
- * that contradict each other.
+ * that contradict each other. Removing a target from the file, given the configuration the page read, also adds its removal from
+ * each route that lists its own targets (marked with `with`, so undoing the removal takes them back); a line the reader chose
+ * themselves for the same route stays theirs.
  */
-export function addIntent(draft: readonly Intent[], intent: Intent): Intent[] {
+export function addIntent(draft: readonly Intent[], intent: Intent, model?: ConfigModel): Intent[] {
+  if (intent.kind === "remove_definition") {
+    let next = [...draft.filter((d) => !(d.kind === "remove_definition" && d.target === intent.target)), intent];
+    if (model !== undefined) {
+      for (const route of routesListing(model, intent.target).own) next = addIntent(next, { kind: "remove_target", route, target: intent.target, with: intent.target });
+    }
+    return next;
+  }
   switch (intent.kind) {
     case "add_target":
     case "remove_target": {
       const opposite = intent.kind === "add_target" ? "remove_target" : "add_target";
       const cancels = draft.find((d) => d.kind === opposite && d.route === intent.route && d.target === intent.target);
       if (cancels !== undefined) return draft.filter((d) => d !== cancels);
-      if (draft.some((d) => d.kind === intent.kind && d.route === intent.route && d.target === intent.target)) return [...draft];
+      const same = draft.find((d) => d.kind === intent.kind && d.route === intent.route && d.target === intent.target);
+      if (same !== undefined) {
+        // The reader choosing a line the removal added makes it theirs: it then stays when the removal is undone.
+        return intent.kind === "remove_target" && intent.with === undefined && same.kind === "remove_target" && same.with !== undefined ? draft.map((d) => (d === same ? intent : d)) : [...draft];
+      }
       return [...draft, intent];
     }
     default:
@@ -118,7 +148,7 @@ export function pendingForTarget(draft: readonly Intent[], target: string): Inte
   return draft.filter((d) => (d.kind === "strengths" || d.kind === "quality" || d.kind === "remove_definition") && d.target === target);
 }
 
-/** The draft without that line. */
+/** The draft without that line (and, for a removal from the file, the route removals it added). */
 export function dropIntent(draft: readonly Intent[], intent: Intent): Intent[] {
-  return draft.filter((d) => d !== intent);
+  return draft.filter((d) => d !== intent && !(intent.kind === "remove_definition" && d.kind === "remove_target" && d.with === intent.target));
 }
