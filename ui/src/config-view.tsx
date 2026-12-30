@@ -491,7 +491,7 @@ export function ConfigView(props: { client: Client; onRefused: () => void; scope
       )}
       {data !== null && (
         <div class={failure === null ? "" : "stale"}>
-          {editing !== null && <DraftBar draft={draft} flow={flow} onDiscard={() => { setDraft([]); }} />}
+          {editing !== null && <DraftBar draft={draft} flow={flow} onDiscard={() => { setDraft([]); }} onAdd={editing.add} />}
           {query.page === "overview" && (
             <>
               <Loaded model={data.value} zone={query.zone} reloadedAt={reloaded ? data.value.loaded.loadedAtMs : null} />

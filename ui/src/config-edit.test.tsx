@@ -49,6 +49,7 @@ const show = (s: Spies, scopes: readonly string[] = ["read", "config"], onRefuse
 const ready = async () => { await screen.findByRole("heading", { name: /Targets/ }); };
 const alphaEdit = () => within(screen.getByText(/^Edit alpha/).closest("details") as HTMLElement);
 const draftPanel = () => screen.getByRole("region", { name: "Draft changes" });
+const draftDetails = () => screen.getByRole("region", { name: "Draft check details" });
 const draftLines = () => screen.getByRole("region", { name: "Draft lines" });
 const openExport = () => { fireEvent.click(within(draftPanel()).getByRole("button", { name: "Export" })); };
 
@@ -224,7 +225,7 @@ describe("check", () => {
     show(spies(body(), { patchConfig: refuse }));
     await draftAddGamma();
     expect((await screen.findByRole("alert")).textContent).toBe("route fast has no target");
-    expect(draftPanel().querySelector("pre")).toBeNull();
+    expect(draftDetails().querySelector("pre")).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
   });
 
@@ -288,19 +289,19 @@ describe("export", () => {
     show(spies());
     await draftAddGamma();
     await screen.findByText(/the result loads/);
-    expect(draftPanel().querySelector("pre")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Draft check details" })).toBeNull();
     openExport();
-    expect(draftPanel().querySelector("pre")).not.toBeNull();
+    expect(draftDetails().querySelector("pre")).not.toBeNull();
     fireEvent.click(within(draftPanel()).getByRole("button", { name: "Hide export" }));
-    expect(draftPanel().querySelector("pre")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Draft check details" })).toBeNull();
   });
 
   it("gives the change as TOML for the reader's own configuration, says the gateway's file is unchanged, and never writes", async () => {
     const s = await checked();
-    const pre = draftPanel().querySelector("pre")?.textContent ?? "";
+    const pre = draftDetails().querySelector("pre")?.textContent ?? "";
     expect(pre).toContain('[routes."fast"]\ntargets = ["alpha", "beta", "gamma"]');
     expect(pre).toContain("fingerprint fp1");
-    expect(within(draftPanel()).getByText(/The gateway's own file has not been changed/)).toBeTruthy();
+    expect(within(draftDetails()).getByText(/The gateway's own file has not been changed/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
     expect(s.writeConfig).not.toHaveBeenCalled();
   });
@@ -311,7 +312,7 @@ describe("export", () => {
     await checked();
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(await screen.findByText("Copied.")).toBeTruthy();
-    expect(writeText).toHaveBeenCalledWith(draftPanel().querySelector("pre")?.textContent);
+    expect(writeText).toHaveBeenCalledWith(draftDetails().querySelector("pre")?.textContent);
     writeText.mockRejectedValue(new Error("denied"));
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(await screen.findByText(/would not copy it; select the text/)).toBeTruthy();
@@ -339,7 +340,7 @@ describe("export", () => {
     fireEvent.click(screen.getByRole("button", { name: `Remove alpha from route ${evil}` }));
     await screen.findByText(/the result loads/);
     openExport();
-    const pre = draftPanel().querySelector("pre")?.textContent ?? "";
+    const pre = draftDetails().querySelector("pre")?.textContent ?? "";
     expect(pre).toContain('[routes."x\\"] [y"]');
     expect(pre.split("\n").filter((l) => l.startsWith("["))).toHaveLength(1);
     expect(document.querySelector("img")).toBeNull();
@@ -401,6 +402,22 @@ describe("a refusal beside its cause", () => {
     expect(alert.textContent).toContain("gamma is still listed in route slow, and the draft removes it from the file.");
     expect(screen.getByText("causes the refusal")).toBeTruthy();
   });
+  it("mends it in one step: the button adds the removal from that route, and the explanation no longer names it", async () => {
+    const refuse = vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(422, "config_rejected", "invalid config: route `fast` names unknown target `gamma`"));
+    const cfg = body({ routes: { fast: { type: "fallback", source: "file", targets: ["alpha", "gamma"] }, slow: { type: "fallback", source: "file", targets: ["gamma"] } } });
+    show(spies(cfg, { patchConfig: refuse }));
+    await ready();
+    fireEvent.click(screen.getByText(/^Edit gamma/));
+    fireEvent.click(within(screen.getByText(/^Edit gamma/).closest("details") as HTMLElement).getByRole("button", { name: "Remove gamma from the file" }));
+    fireEvent.click(within(draftLines()).getAllByRole("button", { name: "Drop" })[2] as HTMLElement);
+    fireEvent.click(within(draftLines()).getAllByRole("button", { name: "Drop" })[1] as HTMLElement);
+    await screen.findByRole("alert");
+    fireEvent.click(within(draftDetails()).getByRole("button", { name: "Remove gamma from route fast" }));
+    expect(within(draftLines()).getByText("Remove gamma from route fast, because it is removed from the file")).toBeTruthy();
+    await waitFor(() => { expect(refuse).toHaveBeenCalledTimes(2); });
+    await waitFor(() => { expect(draftDetails().textContent).not.toContain("still listed in route fast"); });
+    expect(draftDetails().textContent).toContain("still listed in route slow");
+  });
   it("shows a hostile name in a message as text", async () => {
     const msg = "route `<img src=x onerror=alert(1)>` names unknown target `gamma`";
     show(spies(body(), { patchConfig: vi.fn<Client["patchConfig"]>().mockRejectedValue(new ApiError(422, "config_rejected", msg)) }));
@@ -423,7 +440,7 @@ describe("the draft's bar", () => {
     expect(bar.getByRole("button", { name: "Discard the draft" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Draft lines" })).toBeNull();
     openExport();
-    expect(draftPanel().querySelector("pre")?.textContent).toContain('targets = ["alpha", "beta", "gamma"]');
+    expect(draftDetails().querySelector("pre")?.textContent).toContain('targets = ["alpha", "beta", "gamma"]');
   });
 
   it("is not shown for an empty draft, and the Routing page says where to start", async () => {

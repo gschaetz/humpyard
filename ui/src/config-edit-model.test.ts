@@ -172,20 +172,21 @@ describe("explaining a refusal from the draft", () => {
 
   it("says every route that still lists a target the draft removes from the file, not only the one the gateway named", () => {
     const r = explainRefusal(message, [rd], em);
-    expect(r.lines).toEqual([
+    expect(r.lines.map((l) => l.text)).toEqual([
       "free-fast is still listed in route auto, and the draft removes it from the file.",
       "free-fast is still listed in route cheap, and the draft removes it from the file.",
     ]);
+    expect(r.lines[0]?.fix).toEqual({ label: "Remove free-fast from route auto", intent: { kind: "remove_target", route: "auto", target: "free-fast", with: "free-fast" } });
     expect(r.causes).toEqual([rd]);
   });
   it("does not name a route the draft already takes it out of", () => {
     const r = explainRefusal(message, [rd, { kind: "remove_target", route: "cheap", target: "free-fast" }], em);
-    expect(r.lines).toEqual(["free-fast is still listed in route auto, and the draft removes it from the file."]);
+    expect(r.lines.map((l) => l.text)).toEqual(["free-fast is still listed in route auto, and the draft removes it from the file."]);
   });
   it("adds the draft's own line for a name it touches, and nothing for a name it does not", () => {
     const q: Intent = { kind: "quality", target: "other", quality: 0.4 };
     expect(explainRefusal("route `deep` has no target", [{ kind: "add_target", route: "deep", target: "other" }, q], em)).toEqual({
-      lines: ["The draft has: Add other to route deep."],
+      lines: [{ text: "The draft has: Add other to route deep.", fix: null }],
       causes: [{ kind: "add_target", route: "deep", target: "other" }],
     });
     expect(explainRefusal("route `zzz` has no target `yyy`", [rd, q], em)).toEqual({ lines: [], causes: [] });

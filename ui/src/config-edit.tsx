@@ -3,7 +3,7 @@ import type { Client } from "./api/client";
 import type { ConfigModel, Route, Target } from "./config-model";
 import { toToml } from "./config-export";
 import { useDraftCheck, type CheckState } from "./use-draft-check";
-import { describe, explainRefusal, listsOwnTargets, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent } from "./config-edit-model";
+import { describe, explainRefusal, listsOwnTargets, MAX_EDITS, parseQuality, parseStrengths, pendingForTarget, toEdits, type Intent, type RefusalLine } from "./config-edit-model";
 
 /** What the page may do with the configuration, from the scopes of the credential signed in. Checking a draft needs `config`; nothing is written. */
 export interface EditRights {
@@ -109,7 +109,7 @@ export interface DraftFlow {
   state: CheckState;
   checkAgain: () => void;
   /** Sentences added to a refusal from the draft, and the draft's lines they are about. */
-  why: { lines: string[]; causes: Intent[] };
+  why: { lines: RefusalLine[]; causes: Intent[] };
 }
 
 /**
@@ -144,7 +144,7 @@ function statusText(flow: DraftFlow): string {
  * says, Export when the check is current, and Discard. Export opens the changes as TOML in the bar with Copy and Download. With
  * an empty draft there is no bar.
  */
-export function DraftBar(props: { draft: readonly Intent[]; flow: DraftFlow; onDiscard: () => void }) {
+export function DraftBar(props: { draft: readonly Intent[]; flow: DraftFlow; onDiscard: () => void; onAdd: (i: Intent) => void }) {
   const { draft, flow } = props;
   const { state, edits, fingerprint, why } = flow;
   const [open, setOpen] = useState(false);
@@ -170,34 +170,47 @@ export function DraftBar(props: { draft: readonly Intent[]; flow: DraftFlow; onD
     URL.revokeObjectURL(url);
   };
 
+  const showExport = exportable && open;
+  const body = edits.length > MAX_EDITS || state.kind === "refused" || showExport;
   return (
-    <section class="config-bar" aria-label="Draft changes">
-      <p class="config-bar-row">
-        <strong>{draft.length.toString()} {draft.length === 1 ? "change" : "changes"}</strong>
-        <span role="status" class="config-check-state">{statusText(flow)}</span>
-        {exportable && <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setCopied(null); }}>{open ? "Hide export" : "Export"}</button>}
-        {state.kind === "refused" && !state.aboutDraft && <button type="button" onClick={flow.checkAgain}>Check again</button>}
-        <button type="button" onClick={() => { setOpen(false); setCopied(null); props.onDiscard(); }}>Discard the draft</button>
-      </p>
-      {edits.length > MAX_EDITS && <p role="alert" class="error">A request carries at most {MAX_EDITS.toString()} edits; drop some lines.</p>}
-      {state.kind === "refused" && (
-        <div role="alert" class="error">
-          <p>{state.message}</p>
-          {why.lines.map((l) => <p key={l}>{l}</p>)}
-        </div>
+    <>
+      <section class="config-bar" aria-label="Draft changes">
+        <p class="config-bar-row">
+          <strong>{draft.length.toString()} {draft.length === 1 ? "change" : "changes"}</strong>
+          <span role="status" class="config-check-state">{statusText(flow)}</span>
+          {exportable && <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setCopied(null); }}>{open ? "Hide export" : "Export"}</button>}
+          {state.kind === "refused" && !state.aboutDraft && <button type="button" onClick={flow.checkAgain}>Check again</button>}
+          <button type="button" onClick={() => { setOpen(false); setCopied(null); props.onDiscard(); }}>Discard the draft</button>
+        </p>
+      </section>
+      {body && (
+        <section class="config-bar-body" aria-label="Draft check details">
+          {edits.length > MAX_EDITS && <p role="alert" class="error">A request carries at most {MAX_EDITS.toString()} edits; drop some lines.</p>}
+          {state.kind === "refused" && (
+            <div role="alert" class="error">
+              <p>{state.message}</p>
+              {why.lines.map((l) => (
+                <p key={l.text}>
+                  {l.text}
+                  {l.fix !== null && <> <button type="button" onClick={() => { if (l.fix !== null) props.onAdd(l.fix.intent); }}>{l.fix.label}</button></>}
+                </p>
+              ))}
+            </div>
+          )}
+          {showExport && (
+            <div class="config-review">
+              <p>These are the changes to make in your configuration source (the file, or what renders it). The gateway's own file has not been changed.</p>
+              <pre class="config-diff" aria-label="Changes as TOML">{text}</pre>
+              <p class="config-edit-row">
+                <button type="button" onClick={() => { void copy(); }}>Copy</button>
+                <button type="button" onClick={download}>Download</button>
+                {copied !== null && <span role="status" class="muted">{copied}</span>}
+              </p>
+            </div>
+          )}
+        </section>
       )}
-      {exportable && open && (
-        <div class="config-review">
-          <p>These are the changes to make in your configuration source (the file, or what renders it). The gateway's own file has not been changed.</p>
-          <pre class="config-diff" aria-label="Changes as TOML">{text}</pre>
-          <p class="config-edit-row">
-            <button type="button" onClick={() => { void copy(); }}>Copy</button>
-            <button type="button" onClick={download}>Download</button>
-            {copied !== null && <span role="status" class="muted">{copied}</span>}
-          </p>
-        </div>
-      )}
-    </section>
+    </>
   );
 }
 
