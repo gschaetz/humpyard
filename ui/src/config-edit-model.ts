@@ -153,6 +153,9 @@ export function dropIntent(draft: readonly Intent[], intent: Intent): Intent[] {
   return draft.filter((d) => d !== intent && !(intent.kind === "remove_definition" && d.kind === "remove_target" && d.with === intent.target));
 }
 
+/** A sentence added to a refusal, and when the page can mend it in one step, the draft line that does. */
+export interface RefusalLine { text: string; fix: { label: string; intent: Intent } | null }
+
 /**
  * What the draft has to do with a refusal. The gateway's message is shown as it is; this reads the names between backticks in it
  * and keeps only those the draft itself touches (a target it removes from the file or from a route, a route it changes), so a
@@ -160,17 +163,17 @@ export function dropIntent(draft: readonly Intent[], intent: Intent): Intent[] {
  * says every route that still lists it, from the page's own read, not only the one the gateway named first. `lines` are the
  * sentences to add and `causes` the lines of the draft involved, for marking.
  */
-export function explainRefusal(message: string, draft: readonly Intent[], model: ConfigModel): { lines: string[]; causes: Intent[] } {
+export function explainRefusal(message: string, draft: readonly Intent[], model: ConfigModel): { lines: RefusalLine[]; causes: Intent[] } {
   const names = new Set<string>();
   for (const m of message.matchAll(/`([^`\n]{1,200})`/g)) if (m[1] !== undefined) names.add(m[1]);
-  const lines: string[] = [];
+  const lines: RefusalLine[] = [];
   const causes = new Set<Intent>();
   for (const d of draft) {
     if (d.kind !== "remove_definition" || !names.has(d.target)) continue;
     const droppedFrom = new Set(draft.flatMap((x) => (x.kind === "remove_target" && x.target === d.target ? [x.route] : [])));
     for (const route of routesListing(model, d.target).own) {
       if (droppedFrom.has(route)) continue;
-      lines.push(`${d.target} is still listed in route ${route}, and the draft removes it from the file.`);
+      lines.push({ text: `${d.target} is still listed in route ${route}, and the draft removes it from the file.`, fix: { label: `Remove ${d.target} from route ${route}`, intent: { kind: "remove_target", route, target: d.target, with: d.target } } });
       causes.add(d);
     }
   }
@@ -179,9 +182,9 @@ export function explainRefusal(message: string, draft: readonly Intent[], model:
     if (causes.has(d) || explained.has(d.target)) continue;
     const touched = "route" in d ? [d.route, d.target] : [d.target];
     if (touched.some((n) => names.has(n))) {
-      lines.push(`The draft has: ${describe(d)}.`);
+      lines.push({ text: `The draft has: ${describe(d)}.`, fix: null });
       causes.add(d);
     }
   }
-  return { lines: [...new Set(lines)].slice(0, 8), causes: [...causes] };
+  return { lines: lines.filter((l, i) => lines.findIndex((x) => x.text === l.text) === i).slice(0, 8), causes: [...causes] };
 }

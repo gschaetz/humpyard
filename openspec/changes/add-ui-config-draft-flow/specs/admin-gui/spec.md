@@ -31,11 +31,15 @@ The page SHALL send the draft's edits and the fingerprint the view read to `POST
 - **THEN** the answer for the older draft is not shown as the result, and the current draft is checked next
 
 ### Requirement: A refusal is shown beside its cause
-When the gateway's refusal names a target or a route that the draft touches, the page SHALL keep the gateway's message unchanged and add a line from the draft saying which line of the draft and which route or target are involved, and SHALL mark the line of the draft that caused it. A name in the message that the draft does not touch SHALL add nothing. Names SHALL be matched against the draft's own names and shown as text.
+When the gateway's refusal names a target or a route that the draft touches, the page SHALL keep the gateway's message unchanged and add a line from the draft saying which line of the draft and which route or target are involved, and SHALL mark the line of the draft that caused it. Where one step mends it, a route that still lists a target the draft removes from the file, the page SHALL offer a button that adds that removal from the route to the draft. A name in the message that the draft does not touch SHALL add nothing. Names SHALL be matched against the draft's own names and shown as text.
 
 #### Scenario: A removed target a route still lists
 - **WHEN** the draft removes target `free-fast` from the file but not from route `cheap`, and the gateway answers that route `cheap` names unknown target `free-fast`
 - **THEN** the bar shows the gateway's message and a line saying `free-fast` is still listed in route `cheap`, and the line that removes it is marked
+
+#### Scenario: Mending it in one step
+- **WHEN** the reader presses the button offered for route `cheap`
+- **THEN** the draft gains the removal of `free-fast` from route `cheap`, the draft is checked again, and the explanation no longer names `cheap`
 
 #### Scenario: A name the draft does not touch
 - **WHEN** the gateway's message names a target the draft does not mention
@@ -57,7 +61,7 @@ Before the reader chooses to remove a target from the file, the page SHALL say w
 - **THEN** the routes' removals go with it, and a removal of the same target from a route that the reader chose separately stays
 
 ### Requirement: The draft's check, export and discard are one bar on every page
-While the draft holds a line, one bar SHALL be shown on every Config page and SHALL stay in view while the page scrolls. It SHALL hold the number of changes, the state of the check, Export when the check is current, and Discard. Export SHALL open the changes as TOML in the bar with Copy and Download. With an empty draft there SHALL be no bar, and the Routing page SHALL say where to start.
+While the draft holds a line, one bar SHALL be shown on every Config page. Its first row, holding the number of changes, the state of the check, Export when the check is current, and Discard, SHALL stay in view while the page scrolls. A refusal with its explanation, and the exported TOML with Copy and Download, SHALL be shown below that row and scroll with the page, so that a long refusal does not cover the page. With an empty draft there SHALL be no bar, and the Routing page SHALL say where to start.
 
 #### Scenario: The bar on another page
 - **WHEN** the reader drafts a change on Routing and opens Access
