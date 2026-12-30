@@ -296,33 +296,51 @@ credential that also holds the `config` scope it can draft a few edits to the co
 
 ### Editing the configuration from the page
 
-A credential holding `config` (the page reads its scopes from `whoami`) sees a **Draft changes** panel and edit controls for a small set of
-routing edits, and only for what the configuration *file* holds:
+A credential holding `config` (the page reads its scopes from `whoami`) sees edit controls for a small set of routing edits, and only for what
+the configuration *file* holds:
 
 - a route that lists its own `targets`: **add** a target (chosen from the loaded targets) or **remove** one;
 - a target: set its **strengths** (the tags that put it into pool routes; 1 to 32 lowercase letters, digits, `-` or `_`, at most 8) and its
   **quality** (0 to 1, empty clears it), or **remove it from the file**.
 
 A target discovery added, a target an override is removing, and a pool route (whose members follow the targets' strengths) show no control and say
-why. Providers, keys, profiles, budgets and the rest stay read-only here. Each choice becomes a line in the draft, in words; nothing is sent until
-you press **Check**, which sends the edits and the fingerprint the page read to `POST /admin/v1/config/patch` and says whether the result loads, or
-shows the gateway's refusal in its own words (an edit that does not fit the file, a file that would not load, for example a route left with no
-target). It shows no diff. Changing the draft, or the gateway's fingerprint changing, sets the check aside; a stale fingerprint says so, reads
-the configuration again and keeps the draft. On pages other than Routing the draft is a bar with its count, Check and Discard; the lines are on Routing.
+why. Providers, keys, profiles, budgets and the rest stay read-only here.
 
-A choice is also shown where it was made, so the draft panel is not the only place to look. In a route's list a target that will be removed is
+**The draft and its bar.** Each choice becomes a line in the draft, in words. While the draft has a line, one bar is shown at the top of every Config
+page (its first row stays in view while you scroll) with the number of changes, what the check says, **Export** and **Discard the draft**; the lines
+themselves, each with **Drop**, are on the Routing page. With an empty draft there is no bar.
+
+**The page checks the draft for you.** There is no Check button. Once the draft has stayed the same for a moment (700 ms) the page sends it, with the
+fingerprint it read, to `POST /admin/v1/config/patch` (the same request as before: it writes nothing) and the bar says whether the result loads, or shows
+the gateway's refusal in its own words (an edit that does not fit the file, a file that would not load, for example a route left with no target). It
+shows no diff. The checks are bounded: one at a time, never closer than two seconds apart, none while the browser tab is hidden, none for an empty
+draft or one over 64 edits, and after a refusal none until the draft changes. An answer that comes back for an older draft is never shown, and a
+stale fingerprint says so, reads the configuration again and checks the draft against the new one. A failure that is not about the draft (the network,
+a stale fingerprint) offers **Check again**.
+
+**A refusal is explained beside its cause.** The gateway's message is shown as it is. When it names something your draft touches, the bar adds a line
+from the draft, for example "free-fast is still listed in route cheap, and the draft removes it from the file", for every such route and not only the
+first the gateway named, and the line of the draft behind it is marked "causes the refusal". Where one step mends it, the line has a button ("Remove
+free-fast from route cheap") that adds that removal to the draft. The explanation and the refusal are below the bar's first row and scroll with the page.
+
+**Removing a target from the file** says before you choose it which routes list the target ("free-fast is listed in routes auto, cheap; removing it from
+the file also removes it from those routes"), and choosing it also adds its removal from each route that lists its own targets, as lines marked "because
+it is removed from the file". Pool routes follow strengths and are only named. Undoing the removal takes those lines back with it; a route removal you
+chose yourself stays.
+
+A choice is also shown where it was made, so the draft is not the only place to look. In a route's list a target that will be removed is
 struck through and labelled "will be removed", one that will be added is listed after the others as "will be added", and each has an **Undo**
-button. Undo only edits the draft in the page and sends nothing. A target's **Edit** summary counts its pending changes ("Edit alpha, 2
+button. Undo only edits the draft in the page. A target's **Edit** summary counts its pending changes ("Edit alpha, 2
 pending"), lists them in words with Undo, and a target to be removed from the file is labelled in its row. A line under the section heading
 (a polite live region, so a screen reader announces it) names the last choice and how many changes the draft holds.
 
-**Export** appears for a current check of a draft that changes the file: the changes as TOML, one block per section (a route's whole `targets` list,
-a target's `strengths` and `quality`) and a comment for each key or section to delete, with **Copy** and **Download** (`humpyard-config-changes.toml`).
-It is the change to make in your configuration source, the file or whatever renders it; the gateway's own file is not changed, and the page never
-calls `POST /admin/v1/config/write` (the endpoint, its `config_write` scope and `allow_config_writes` stay for other callers). Section names are
-always quoted keys and every name and value is an escaped string or a number, so a name cannot add a key or a section when the text is pasted.
-`read` and `config` are enough; on a deployment whose file is a read-only ConfigMap this is how a change is made: check and export here, change it
-where the file is made.
+**Export** appears in the bar when the check of the current draft says it loads and changes the file: the changes as TOML, one block per section (a
+route's whole `targets` list, a target's `strengths` and `quality`) and a comment for each key or section to delete, with **Copy** and **Download**
+(`humpyard-config-changes.toml`). It is the change to make in your configuration source, the file or whatever renders it; the gateway's own file is not
+changed, and the page never calls `POST /admin/v1/config/write` (the endpoint, its `config_write` scope and `allow_config_writes` stay for other
+callers). Section names are always quoted keys and every name and value is an escaped string or a number, so a name cannot add a key or a section when
+the text is pasted. `read` and `config` are enough; on a deployment whose file is a read-only ConfigMap this is how a change is made: draft and export
+here, change it where the file is made.
 
 Each section of a page is open. It refreshes once a minute while the page is visible, under the same rules as
 the other views, takes its times in the zone chosen (`zone=utc` in the address), and fits a phone width. A response of an unexpected shape, or

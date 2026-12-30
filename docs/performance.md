@@ -732,3 +732,31 @@ nothing new; no code under `src/`, no new load class. Nothing was measured, beca
 Why: `add-ui-config-pages-export` (fourth step) replaces the editor's review and apply with a check and a text export in `ui/`. It calls the same patch
 endpoint on a press, never on a timer, and no longer calls the write endpoint; no code under `src/`, no new load class. Nothing was measured, because
 there is nothing new to measure.
+
+## Run 28: the page checks its draft by itself (2026-12-29)
+
+Why: `add-ui-config-draft-flow` makes the Config view send `POST /admin/v1/config/patch` itself once a draft stops changing, not only when the reader
+presses a button. The patch runs on the serving runtime (it reads the file, applies the edits, loads the result and builds a serving state to throw
+away), so the extra requests are a new load on the request path's runtime and ADR 0036 asks for a measurement. The page bounds them: one in flight,
+a 700 ms pause before sending, never two closer than two seconds, none while the tab is hidden, none after a refusal until the draft changes.
+
+What changed in the test: `tests/isolation.rs` starts its gateway from a configuration file (the patch endpoint needs one), gives its admin credential
+the `config` scope and adds a fourth client to the load, a patch client. The default is the page's worst rate, one check every two seconds;
+`ISOLATION_PATCH=flood` sends them back to back and `ISOLATION_PATCH=off` none. The test fails when no check is answered or one fails, so a client
+that is refused cannot pass (the first version of the client was refused with a stale fingerprint and the new gate said so).
+
+Method: `cargo test --release --test isolation -- --ignored --nocapture admin_reads_do_not_move_the_request_path`, one worker thread, the default
+actor key, 100,000 seeded usage rows, five alternating rounds of 4,000 requests, a laptop with nothing of mine running. Medians of the
+five rounds' p99:
+
+| Patch client | Unloaded p99 | Loaded p99 | Checks answered | Dropped entries | Verdict |
+|---|---|---|---|---|---|
+| off | 8.63 ms | 6.29 ms | 0 | 0 | passes (the previous gate) |
+| one every two seconds (the page's worst rate) | 8.59 ms | 6.83 ms | 5 | 0 | passes |
+| back to back (`flood`) | 8.88 ms | 7.37 ms | 8,681 | 0 | passes |
+
+The loaded halves are faster than the unloaded ones in every row, as in earlier runs, because the loaded half starts after the unloaded one has warmed
+the connections; the test judges a rise against the allowance and none rose. In the flood run the gateway answered 8,681 checks in the five loaded
+rounds (about a thousand a second while also serving the request traffic on its one worker), which is about two thousand times the page's rate, and the
+median p99 did not rise; rounds 4 and 5 of that run were noisy in both halves (unloaded p99 13.7 and 12.3 ms, and one loaded outlier of 45 ms in round
+5), which the median absorbs. Nothing needed changing: the pause and the interval stay at 700 ms and 2 s.
