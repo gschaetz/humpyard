@@ -141,6 +141,9 @@ async fn seed_ledger(path: &std::path::Path, rows: u64, (from_days_ago, to_days_
     ledger.shutdown().await;
 }
 
+/// Numbers the configuration files the gateways in this process were started from.
+static CONFIG_FILES: AtomicU64 = AtomicU64::new(0);
+
 /// A gateway on its own runtime, in a thread of its own.
 struct Gateway {
     base: String,
@@ -172,7 +175,22 @@ fn start_gateway(toml: String, workers: usize) -> Gateway {
             .unwrap();
         runtime.block_on(async move {
             let config = Config::from_toml(&toml, |n| std::env::var(n).ok()).unwrap();
-            let app = server::router(config).await.unwrap();
+            // The configuration file the gateway was started from, which the patch endpoint reads (ADR 0034).
+            let path = common::scratch().join(format!(
+                "isolation-config-{}-{}.toml",
+                std::process::id(),
+                CONFIG_FILES.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::write(&path, &toml).unwrap();
+            let app = server::router_with_options(
+                config,
+                server::Options {
+                    config_path: Some(path),
+                    ..server::Options::default()
+                },
+            )
+            .await
+            .unwrap();
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             tx.send(listener.local_addr().unwrap()).unwrap();
             axum::serve(listener, app)
@@ -199,12 +217,17 @@ struct Load {
     failed: Arc<AtomicU64>,
     /// Successful reads of the series alone, so a gate that always served the others first could not hide it.
     series_ok: Arc<AtomicU64>,
+    /// Configuration checks the patch client had answered 200, and any it was refused or failed.
+    patch_ok: Arc<AtomicU64>,
+    patch_failed: Arc<AtomicU64>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
 struct LoadCounts {
     ok: u64,
     series_ok: u64,
+    patch_ok: u64,
+    patch_failed: u64,
     refused: u64,
     failed: u64,
 }
@@ -240,6 +263,8 @@ fn start_load(client: &reqwest::Client, base: &str, key: &str) -> Load {
         refused: Arc::new(AtomicU64::new(0)),
         failed: Arc::new(AtomicU64::new(0)),
         series_ok: Arc::new(AtomicU64::new(0)),
+        patch_ok: Arc::new(AtomicU64::new(0)),
+        patch_failed: Arc::new(AtomicU64::new(0)),
         tasks: Vec::new(),
     };
     let mut load = load;
@@ -293,7 +318,83 @@ fn start_load(client: &reqwest::Client, base: &str, key: &str) -> Load {
             }
         }));
     }
+    if let Some(pause) = patch_pause() {
+        let patching = start_patch_client(client, base, key, pause, &load);
+        load.tasks.push(patching);
+    }
     load
+}
+
+/// The patch client of the load: what the admin page does while a draft keeps changing, sending the same draft's edits to
+/// `POST /admin/v1/config/patch` again and again with `pause` between them.
+fn start_patch_client(
+    client: &reqwest::Client,
+    base: &str,
+    key: &str,
+    pause: Duration,
+    load: &Load,
+) -> tokio::task::JoinHandle<()> {
+    let (client, base, key) = (client.clone(), base.to_string(), key.to_string());
+    let (stop, ok, failed) = (
+        load.stop.clone(),
+        load.patch_ok.clone(),
+        load.patch_failed.clone(),
+    );
+    tokio::spawn(async move {
+        // The harness has no reload path, so the configuration view's fingerprint is not the file's; a check naming a
+        // fingerprint the file does not have is refused with the file's, which is the one to send.
+        let probe = client
+            .post(format!("{base}/admin/v1/config/patch"))
+            .bearer_auth(&key)
+            .json(&serde_json::json!({ "fingerprint": "unknown", "edits": [] }))
+            .send()
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap();
+        let fingerprint = probe["error"]["current_fingerprint"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let body = serde_json::json!({
+            "fingerprint": fingerprint,
+            "edits": [{ "op": "set", "path": ["targets", "t", "quality"], "value": 0.5 }],
+        });
+        while !stop.load(Ordering::Relaxed) {
+            let response = client
+                .post(format!("{base}/admin/v1/config/patch"))
+                .bearer_auth(&key)
+                .json(&body)
+                .send()
+                .await;
+            match response {
+                Ok(r) => {
+                    let status = r.status().as_u16();
+                    let text = r.text().await.unwrap_or_default();
+                    if status != 200 && failed.load(Ordering::Relaxed) == 0 {
+                        eprintln!("first configuration check refused: {status} {text}");
+                    }
+                    if status == 200 { &ok } else { &failed }.fetch_add(1, Ordering::Relaxed);
+                }
+                Err(_) => {
+                    failed.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            tokio::time::sleep(pause).await;
+        }
+    })
+}
+
+/// How the patch client paces itself: `ISOLATION_PATCH=page` (the default) sends one check every two seconds, the
+/// most the admin page sends while a draft keeps changing (`add-ui-config-draft-flow`); `flood` sends them back to
+/// back, to see what one costs; `off` sends none.
+fn patch_pause() -> Option<Duration> {
+    match std::env::var("ISOLATION_PATCH").as_deref() {
+        Ok("off") => None,
+        Ok("flood") => Some(Duration::ZERO),
+        _ => Some(Duration::from_secs(2)),
+    }
 }
 
 impl Load {
@@ -305,6 +406,8 @@ impl Load {
         LoadCounts {
             ok: self.ok.load(Ordering::Relaxed),
             series_ok: self.series_ok.load(Ordering::Relaxed),
+            patch_ok: self.patch_ok.load(Ordering::Relaxed),
+            patch_failed: self.patch_failed.load(Ordering::Relaxed),
             refused: self.refused.load(Ordering::Relaxed),
             failed: self.failed.load(Ordering::Relaxed),
         }
@@ -379,7 +482,7 @@ type = "passthrough"
 targets = ["t"]
 [admin.credentials.gary]
 sha256 = "{admin_hash}"
-scopes = ["read", "overrides"]
+scopes = ["read", "overrides", "config"]
 {keys}"#,
         ledger.display(),
         keys = load.toml
@@ -415,6 +518,9 @@ struct Findings {
     /// The series read was answered at least once over the run (it goes through the same gate and cache).
     series_read: bool,
     failed_reads: u64,
+    /// Configuration checks answered 200 over the run, and refused or failed (the patch client is in the load unless it is off).
+    patch_ok: u64,
+    patch_failed: u64,
 }
 
 fn failures(f: &Findings) -> Vec<String> {
@@ -447,6 +553,17 @@ fn failures(f: &Findings) -> Vec<String> {
         out.push(format!(
             "{} admin reads failed (not 200 or 503); the load is misconfigured or the gateway broke",
             f.failed_reads
+        ));
+    }
+    if patch_pause().is_some() && f.patch_ok == 0 {
+        out.push(
+            "no configuration check was answered, so the patch endpoint was not in the load".into(),
+        );
+    }
+    if f.patch_failed > 0 {
+        out.push(format!(
+            "{} configuration checks failed; the load is misconfigured or the endpoint broke",
+            f.patch_failed
         ));
     }
     out
@@ -503,6 +620,7 @@ async fn admin_reads_do_not_move_the_request_path() {
     );
     let (mut a99, mut b99) = (Vec::new(), Vec::new());
     let (mut ok_each_round, mut failed_total, mut series_total) = (true, 0, 0);
+    let (mut patch_total, mut patch_failed_total) = (0, 0);
     for round in 1..=rounds {
         let a = unloaded(&client, &url, requests).await;
         let (b, counts) = loaded(&client, &url, requests, &base, &admin_key).await;
@@ -513,13 +631,15 @@ async fn admin_reads_do_not_move_the_request_path() {
         ok_each_round &= counts.ok > 0;
         failed_total += counts.failed;
         series_total += counts.series_ok;
+        patch_total += counts.patch_ok;
+        patch_failed_total += counts.patch_failed;
         a99.push(a.p99);
         b99.push(b.p99);
     }
     let (base_p99, loaded_p99) = (median(&a99), median(&b99));
     let dropped = dropped(&client, &base, &metrics_key).await;
     println!(
-        "\nmedian p99: {base_p99:.2} ms unloaded, {loaded_p99:.2} ms loaded (allowed rise {:.2} ms); dropped entries {dropped}",
+        "\nmedian p99: {base_p99:.2} ms unloaded, {loaded_p99:.2} ms loaded (allowed rise {:.2} ms); dropped entries {dropped}; configuration checks answered {patch_total}",
         allowed_rise(base_p99)
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -531,6 +651,8 @@ async fn admin_reads_do_not_move_the_request_path() {
         every_round_read: ok_each_round,
         series_read: series_total > 0,
         failed_reads: failed_total,
+        patch_ok: patch_total,
+        patch_failed: patch_failed_total,
     });
     assert!(
         failures.is_empty(),
@@ -929,6 +1051,8 @@ fn passing() -> Findings {
         every_round_read: true,
         series_read: true,
         failed_reads: 0,
+        patch_ok: 12,
+        patch_failed: 0,
     }
 }
 
@@ -973,6 +1097,22 @@ fn each_way_to_fail_is_reported_on_its_own() {
     assert!(
         broken.len() == 1 && broken[0].contains("failed"),
         "{broken:?}"
+    );
+    let unchecked = failures(&Findings {
+        patch_ok: 0,
+        ..passing()
+    });
+    assert!(
+        unchecked.len() == 1 && unchecked[0].contains("patch endpoint was not in the load"),
+        "{unchecked:?}"
+    );
+    let refused = failures(&Findings {
+        patch_failed: 1,
+        ..passing()
+    });
+    assert!(
+        refused.len() == 1 && refused[0].contains("configuration checks failed"),
+        "{refused:?}"
     );
 }
 

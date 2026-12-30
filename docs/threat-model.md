@@ -258,14 +258,18 @@ route with no target makes that route answer 503 until it ends, so the page is t
 ### B15: editing the configuration from the admin page (`add-ui-config-edit`)
 
 The Config view can draft edits (a route's targets, a target's strengths and quality, removing a target) for a credential with the `config` scope,
-check that they load and export them as TOML text; it no longer applies them (from `add-ui-config-pages-export`; the write endpoint and ADR 0042 are
+have the page check that they load (by itself, once the draft stops changing) and export them as TOML text; it no longer applies them (from `add-ui-config-pages-export`; the write endpoint and ADR 0042 are
 unchanged for other callers). The page adds no authority: it is a client of `POST /admin/v1/config/patch`, which already enforces scope, allowlist,
 fingerprint and the reload check.
 
 | Threat | Mitigation | Enforced by |
 |---|---|---|
 | A read-only credential changes the configuration | The page offers no control without `config` and never writes; the gateway refuses the check regardless | `ui/src/config-edit.test.tsx`, the admin scope tests |
-| An edit is checked or exported against a configuration the reader did not see | Check sends the fingerprint the page read; a stale answer or a changed fingerprint sets the check aside and Export is not offered | `ui/src/config-edit.test.tsx` |
+| An edit is checked or exported against a configuration the reader did not see | The check sends the fingerprint the page read; a result is shown and exported only for the draft and fingerprint it was made for, and a late answer for an older draft is dropped | `ui/src/config-check.test.tsx`, `ui/src/config-edit.test.tsx` |
+| The page floods the gateway with checks (a fast-changing draft, a held key, a timer bug), now that the page sends a check without a button press (`add-ui-config-draft-flow`) | One check in flight, a 700 ms pause before sending, never two closer than two seconds, none while the tab is hidden, none after a refusal until the draft changes, none for an empty draft or one over 64 edits | `ui/src/config-check.test.tsx` (fake timers), and the isolation test's patch client at that rate |
+| The extra checks move the request path, since the patch runs on the serving runtime | The rate above caps it; the isolation test now runs a patch client at one check every two seconds in its load, and `ISOLATION_PATCH=flood` shows the cost of one | `tests/isolation.rs`, `docs/performance.md` (Run 28) |
+| A name in the gateway's refusal makes the page write something the reader did not touch, or injects markup | The explanation uses only names (in backticks in the message) that the draft itself touches, matched exactly, and everything is rendered as text | `ui/src/config-edit-model.test.ts`, `ui/src/config-edit.test.tsx` |
+| Removing a target silently removes it from routes the reader did not mean | The removal says which routes list the target before it is chosen, announces what it added, shows each added line in the draft and undoes with the removal; a line the reader chose themselves is never removed with it | `ui/src/config-edit-model.test.ts`, `ui/src/config-edit.test.tsx` |
 | An exported name breaks out of its string and adds a key or section when the text is pasted | Section names are quoted keys and every name and value is an escaped string or a number; the page shows the text as text | `ui/src/config-export.test.ts`, `ui/src/config-edit.test.tsx` |
 | A secret appears in what is exported | The export has only values the reader drafted and names the gateway listed; the diff, which carried masked hashes, is no longer shown | `ui/src/config-export.test.ts` |
 | A cross-site page makes the browser patch | The proxy's origin and JSON rules; the credential is a bearer header in memory | `tests/ui.rs` |

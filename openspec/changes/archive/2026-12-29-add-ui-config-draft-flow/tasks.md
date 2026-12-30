@@ -16,8 +16,8 @@
 
 ## 4. Measure, document, finish
 
-- [ ] 4.1 Measure the cost of one patch against a running gateway and the effect on request p99 of a loop of patches at the page's worst rate (one every 2 s), by the method in `docs/fitness-functions.md`, and record it in `docs/performance.md`; if it moves p99, change the interval or the design before release
-- [ ] 4.2 `docs/admin-gui.md` (the automatic check, the bar, the explanation, the cascade, what the page sends and when), `docs/threat-model.md` (the request-rate row and the draft-sent-without-a-button row), `docs/architecture.md` ("Last updated"); the roadmap row when it ships
-- [ ] 4.3 Check the design's threat model against what was built: each row still true and each named test exists
-- [ ] 4.4 Run `scripts/trim-target.sh`, then the gates: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run check:generated`, `npm run audit`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (one run at a time, niced), and `openspec validate add-ui-config-draft-flow`
-- [ ] 4.5 Archive with `openspec archive add-ui-config-draft-flow --yes` in the PR that finishes the last task; the release that ships it is separate
+- [x] 4.1 Measure the cost of one patch against a running gateway and the effect on request p99 of a loop of patches at the page's worst rate (one every 2 s), by the method in `docs/fitness-functions.md`, and record it in `docs/performance.md`; if it moves p99, change the interval or the design before release
+- [x] 4.2 `docs/admin-gui.md` (the automatic check, the bar, the explanation, the cascade, what the page sends and when), `docs/threat-model.md` (the request-rate row and the draft-sent-without-a-button row), `docs/architecture.md` ("Last updated"); the roadmap row when it ships
+- [x] 4.3 Check the design's threat model against what was built: each row still true and each named test exists
+- [x] 4.4 Run `scripts/trim-target.sh`, then the gates: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run check:generated`, `npm run audit`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (one run at a time, niced), and `openspec validate add-ui-config-draft-flow`
+- [x] 4.5 Archive with `openspec archive add-ui-config-draft-flow --yes` in the PR that finishes the last task; the release that ships it is separate
