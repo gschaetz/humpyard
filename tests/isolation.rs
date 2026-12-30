@@ -141,6 +141,9 @@ async fn seed_ledger(path: &std::path::Path, rows: u64, (from_days_ago, to_days_
     ledger.shutdown().await;
 }
 
+/// Numbers the configuration files the gateways in this process were started from.
+static CONFIG_FILES: AtomicU64 = AtomicU64::new(0);
+
 /// A gateway on its own runtime, in a thread of its own.
 struct Gateway {
     base: String,
@@ -173,11 +176,10 @@ fn start_gateway(toml: String, workers: usize) -> Gateway {
         runtime.block_on(async move {
             let config = Config::from_toml(&toml, |n| std::env::var(n).ok()).unwrap();
             // The configuration file the gateway was started from, which the patch endpoint reads (ADR 0034).
-            static FILES: AtomicU64 = AtomicU64::new(0);
             let path = common::scratch().join(format!(
                 "isolation-config-{}-{}.toml",
                 std::process::id(),
-                FILES.fetch_add(1, Ordering::Relaxed)
+                CONFIG_FILES.fetch_add(1, Ordering::Relaxed)
             ));
             std::fs::write(&path, &toml).unwrap();
             let app = server::router_with_options(
@@ -317,58 +319,71 @@ fn start_load(client: &reqwest::Client, base: &str, key: &str) -> Load {
         }));
     }
     if let Some(pause) = patch_pause() {
-        let (client, base, key) = (client.clone(), base.to_string(), key.to_string());
-        let (stop, ok, failed) = (
-            load.stop.clone(),
-            load.patch_ok.clone(),
-            load.patch_failed.clone(),
-        );
-        load.tasks.push(tokio::spawn(async move {
-            // The harness has no reload path, so the configuration view's fingerprint is not the file's; a check naming a
-            // fingerprint the file does not have is refused with the file's, which is the one to send.
-            let probe = client
-                .post(format!("{base}/admin/v1/config/patch"))
-                .bearer_auth(&key)
-                .json(&serde_json::json!({ "fingerprint": "unknown", "edits": [] }))
-                .send()
-                .await
-                .unwrap()
-                .json::<serde_json::Value>()
-                .await
-                .unwrap();
-            let fingerprint = probe["error"]["current_fingerprint"]
-                .as_str()
-                .unwrap()
-                .to_string();
-            let body = serde_json::json!({
-                "fingerprint": fingerprint,
-                "edits": [{ "op": "set", "path": ["targets", "t", "quality"], "value": 0.5 }],
-            });
-            while !stop.load(Ordering::Relaxed) {
-                let response = client
-                    .post(format!("{base}/admin/v1/config/patch"))
-                    .bearer_auth(&key)
-                    .json(&body)
-                    .send()
-                    .await;
-                match response {
-                    Ok(r) => {
-                        let status = r.status().as_u16();
-                        let text = r.text().await.unwrap_or_default();
-                        if status != 200 && failed.load(Ordering::Relaxed) == 0 {
-                            eprintln!("first configuration check refused: {status} {text}");
-                        }
-                        if status == 200 { &ok } else { &failed }.fetch_add(1, Ordering::Relaxed);
-                    }
-                    Err(_) => {
-                        failed.fetch_add(1, Ordering::Relaxed);
-                    }
-                }
-                tokio::time::sleep(pause).await;
-            }
-        }));
+        let patching = start_patch_client(client, base, key, pause, &load);
+        load.tasks.push(patching);
     }
     load
+}
+
+/// The patch client of the load: what the admin page does while a draft keeps changing, sending the same draft's edits to
+/// `POST /admin/v1/config/patch` again and again with `pause` between them.
+fn start_patch_client(
+    client: &reqwest::Client,
+    base: &str,
+    key: &str,
+    pause: Duration,
+    load: &Load,
+) -> tokio::task::JoinHandle<()> {
+    let (client, base, key) = (client.clone(), base.to_string(), key.to_string());
+    let (stop, ok, failed) = (
+        load.stop.clone(),
+        load.patch_ok.clone(),
+        load.patch_failed.clone(),
+    );
+    tokio::spawn(async move {
+        // The harness has no reload path, so the configuration view's fingerprint is not the file's; a check naming a
+        // fingerprint the file does not have is refused with the file's, which is the one to send.
+        let probe = client
+            .post(format!("{base}/admin/v1/config/patch"))
+            .bearer_auth(&key)
+            .json(&serde_json::json!({ "fingerprint": "unknown", "edits": [] }))
+            .send()
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap();
+        let fingerprint = probe["error"]["current_fingerprint"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let body = serde_json::json!({
+            "fingerprint": fingerprint,
+            "edits": [{ "op": "set", "path": ["targets", "t", "quality"], "value": 0.5 }],
+        });
+        while !stop.load(Ordering::Relaxed) {
+            let response = client
+                .post(format!("{base}/admin/v1/config/patch"))
+                .bearer_auth(&key)
+                .json(&body)
+                .send()
+                .await;
+            match response {
+                Ok(r) => {
+                    let status = r.status().as_u16();
+                    let text = r.text().await.unwrap_or_default();
+                    if status != 200 && failed.load(Ordering::Relaxed) == 0 {
+                        eprintln!("first configuration check refused: {status} {text}");
+                    }
+                    if status == 200 { &ok } else { &failed }.fetch_add(1, Ordering::Relaxed);
+                }
+                Err(_) => {
+                    failed.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            tokio::time::sleep(pause).await;
+        }
+    })
 }
 
 /// How the patch client paces itself: `ISOLATION_PATCH=page` (the default) sends one check every two seconds, the
